@@ -4,12 +4,16 @@ set -euo pipefail
 apk=$1
 pkg=io.github.tpyp.git_store
 mkdir -p screens
+# avdmanager and the emulator otherwise disagree about where devices live.
+export ANDROID_AVD_HOME="$HOME/avd"
+mkdir -p "$ANDROID_AVD_HOME"
+trap 'echo "--- emulator.log"; tail -40 emulator.log 2>/dev/null || true' EXIT
 export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$PATH"
 image='system-images;android-35;google_apis;x86_64'
 (yes || true) | sdkmanager --licenses >/dev/null || true
 sdkmanager emulator platform-tools "$image" >/dev/null
-echo no | avdmanager create avd -n smoke -k "$image" -d pixel_6 --sdcard 64M >/dev/null
-emulator -avd smoke -partition-size 4096 -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect >emulator.log 2>&1 &
+echo no | avdmanager create avd -n smoke -k "$image" -d pixel_6 >/dev/null
+emulator -avd smoke -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect >emulator.log 2>&1 &
 timeout 300 adb wait-for-device
 timeout 300 bash -c 'until [ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d "\r")" = 1 ]; do sleep 3; done'
 sleep 10
