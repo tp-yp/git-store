@@ -18,10 +18,24 @@ if ($p.MainWindowHandle -eq 0) { throw 'GitStore is running but shows no window'
 $q = Start-Process (Resolve-Path $Exe) -PassThru
 if (-not $q.WaitForExit(15000)) { throw 'A second copy kept running' }
 
-# Closing the window must keep the app in the tray.
-$p.CloseMainWindow() | Out-Null
+# The title bar's close button must keep the app in the tray. It sends
+# WM_SYSCOMMAND/SC_CLOSE; a bare WM_CLOSE, as an installer sends, really quits.
+Add-Type -Namespace Smoke -Name Win -MemberDefinition @'
+[DllImport("user32.dll")] public static extern bool PostMessageW(IntPtr h, uint m, IntPtr w, IntPtr l);
+[DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr h);
+'@
+$h = $p.MainWindowHandle
+[Smoke.Win]::PostMessageW($h, 0x0112, [IntPtr]0xF060, [IntPtr]::Zero) | Out-Null
 Start-Sleep 3
 Get-Content err.txt, out.txt
-if ($p.HasExited) { throw "Closing the window ended the app, code $($p.ExitCode)" }
-Stop-Process $p
-Write-Host 'Window, single copy and tray: OK'
+if ($p.HasExited) { throw "The close button ended the app, code $($p.ExitCode)" }
+if ([Smoke.Win]::IsWindowVisible($h)) { throw 'The close button did not hide the window' }
+
+# Starting it again must bring the hidden window back.
+(Start-Process (Resolve-Path $Exe) -PassThru).WaitForExit(15000) | Out-Null
+Start-Sleep 2
+if (-not [Smoke.Win]::IsWindowVisible($h)) { throw 'The hidden window did not come back' }
+
+[Smoke.Win]::PostMessageW($h, 0x0010, [IntPtr]::Zero, [IntPtr]::Zero) | Out-Null
+if (-not $p.WaitForExit(10000)) { throw 'The app did not quit when asked to' }
+Write-Host 'Window, single copy, tray and quit: OK'
