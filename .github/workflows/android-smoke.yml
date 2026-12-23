@@ -8,7 +8,7 @@ on:
       release: { type: string, required: true }
   workflow_dispatch:
     inputs:
-      release: { type: string, required: true, default: preview }
+      release: { type: string, required: true, default: test-build }
 
 permissions:
   contents: write # draft releases are invisible to a read-only token
@@ -27,7 +27,7 @@ jobs:
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
           sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
-          gh release download "$RELEASE" --pattern '*x86_64.apk' --dir apk
+          gh release download "$RELEASE" --pattern screen-emulator.apk --dir apk
           bash installer/android_smoke.sh apk/*.apk
       - if: always()
         run: gh release upload "$RELEASE" screens/screen-* --clobber

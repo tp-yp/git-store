@@ -17,7 +17,6 @@ timeout 300 adb wait-for-device
 timeout 300 bash -c 'until [ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d "\r")" = 1 ]; do sleep 3; done'
 sleep 10
 adb install "$apk"
-adb shell pm grant "$pkg" android.permission.POST_NOTIFICATIONS
 adb logcat -c
 
 shot() { adb exec-out screencap -p > "screens/screen-android-$1.png"; }
@@ -28,25 +27,29 @@ finish() {
 }
 trap finish EXIT
 
-# Prints the centre of the first element that has $1 as whole words. Flutter
-# joins the texts of neighbouring labels into one.
+# Prints the centre of the element labelled $1, or else of one that has it as
+# whole words: Flutter joins the texts of neighbouring labels into one.
 find_label() {
   adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1 || return 1
   adb exec-out cat /sdcard/ui.xml | python3 -c '
 import re, sys, xml.etree.ElementTree as E
-for n in E.fromstring(sys.stdin.buffer.read()).iter("node"):
-    label = n.get("content-desc") or n.get("text") or ""
-    if re.search(r"(?<!\S)" + re.escape(sys.argv[1]) + r"(?!\S)", label):
-        x1, y1, x2, y2 = map(int, re.findall(r"\d+", n.get("bounds")))
-        print((x1 + x2) // 2, (y1 + y2) // 2)
-        break
-else:
-    sys.exit(1)' "$1"
+want = sys.argv[1]
+nodes = [(n.get("content-desc") or n.get("text") or "", n) for n in E.fromstring(sys.stdin.buffer.read()).iter("node")]
+hits = [n for label, n in nodes if label == want]
+hits += [n for label, n in nodes if re.search(r"(?<!\S)" + re.escape(want) + r"(?!\S)", label)]
+if not hits:
+    sys.exit(1)
+x1, y1, x2, y2 = map(int, re.findall(r"\d+", hits[0].get("bounds")))
+print((x1 + x2) // 2, (y1 + y2) // 2)' "$1"
 }
 wait_label() { # label, seconds
   local end=$((SECONDS + $2))
   until find_label "$1"; do
-    [ $SECONDS -lt $end ] || { echo "Never saw: $1" >&2; return 1; }
+    [ $SECONDS -lt $end ] || {
+      echo "Never saw: $1. On screen:" >&2
+      adb exec-out cat /sdcard/ui.xml | grep -oE '(text|content-desc)="[^"]+"' >&2 || true
+      return 1
+    }
     sleep 2
   done
 }
@@ -74,14 +77,19 @@ shot 2-found
 tap 'הורדה אוטומטית'
 adb shell input swipe 540 1800 540 700 300
 sleep 1
-at=$(adb shell uiautomator dump /sdcard/ui.xml >/dev/null; adb exec-out cat /sdcard/ui.xml | python3 -c '
-import re, sys, xml.etree.ElementTree as E
-for n in E.fromstring(sys.stdin.buffer.read()).iter("node"):
-    if n.get("content-desc") == "הוספה":
-        a = list(map(int, re.findall(r"\d+", n.get("bounds"))))
-        print((a[0] + a[2]) // 2, (a[1] + a[3]) // 2)')
-# shellcheck disable=SC2086
-adb shell input tap $at
+tap 'הוספה'
+
+# The app explains, then the system asks for both permissions.
+wait_label 'כדי שהבדיקה תפעל ברקע' 20
+shot 2b-explain
+tap 'המשך'
+wait_label 'Allow' 20
+shot 2c-notifications
+tap 'Allow'
+wait_label 'Allow' 20
+shot 2d-battery
+tap 'Allow'
+adb shell dumpsys deviceidle whitelist | grep "$pkg" || { echo 'Still battery restricted'; exit 1; }
 
 # The system's worker downloads it and leaves a notification.
 wait_label 'התקנה' 180
@@ -100,6 +108,27 @@ timeout 90 bash -c 'until adb shell pm list packages | grep -q net.gsantner.mark
 tap 'Done'
 wait_label 'מעודכן' 30
 shot 5-installed
+
+# With the app closed and its process gone, the system must still run the check.
+adb shell input keyevent HOME
+sleep 3
+adb shell am kill "$pkg"
+sleep 2
+if adb shell pidof "$pkg"; then echo 'The process did not end'; exit 1; fi
+adb root && adb wait-for-device
+adb shell "date @$(($(adb shell date +%s | tr -d '\r') + 7 * 3600))" # past the 6 hour interval
+adb logcat -c
+job=$(adb shell dumpsys jobscheduler "$pkg" | grep -oE 'JOB androidx.work.systemjobscheduler:[^ ]+/[0-9]+' | head -1 | grep -oE '[0-9]+$')
+adb shell cmd jobscheduler run -f -n androidx.work.systemjobscheduler "$pkg" "$job"
+timeout 90 bash -c 'until adb logcat -d | grep -E "WM-WorkerWrapper.*Worker result SUCCESS"; do sleep 3; done' || {
+  adb logcat -d | grep -E "WM-|flutter|git_store" | tail -60
+  exit 1
+}
+echo 'Check with the app closed: OK'
+adb shell am start -W -n "$pkg/.MainActivity"
+tap 'הגדרות'
+wait_label 'הבדיקה האחרונה ברקע' 20
+shot 6-settings
 
 adb logcat -d > screens/screen-logcat.txt
 if grep -E "FATAL EXCEPTION|E/flutter|E flutter|Notifications are unavailable" screens/screen-logcat.txt; then exit 1; fi

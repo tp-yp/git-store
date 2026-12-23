@@ -241,6 +241,8 @@ class AppSettings {
     this.wifiOnly = true,
     this.deleteOld = false,
     this.token = '',
+    this.permissionsAsked = false,
+    this.lastBackground,
   });
 
   String language;
@@ -252,6 +254,12 @@ class AppSettings {
   bool deleteOld;
   String token;
 
+  /// Android: the background permissions were explained and asked for once.
+  bool permissionsAsked;
+
+  /// Android: when the system last let the background check run.
+  DateTime? lastBackground;
+
   factory AppSettings.fromJson(Map<String, dynamic> j) => AppSettings(
     language: (j['language'] as String?) ?? 'he',
     theme: (j['theme'] as String?) ?? 'system',
@@ -261,6 +269,8 @@ class AppSettings {
     wifiOnly: (j['wifiOnly'] as bool?) ?? true,
     deleteOld: (j['deleteOld'] as bool?) ?? false,
     token: (j['token'] as String?) ?? '',
+    permissionsAsked: (j['permissionsAsked'] as bool?) ?? false,
+    lastBackground: DateTime.tryParse((j['lastBackground'] as String?) ?? ''),
   );
 
   Map<String, dynamic> toJson() => {
@@ -272,5 +282,7 @@ class AppSettings {
     'wifiOnly': wifiOnly,
     'deleteOld': deleteOld,
     'token': token,
+    'permissionsAsked': permissionsAsked,
+    'lastBackground': lastBackground?.toIso8601String(),
   };
 }

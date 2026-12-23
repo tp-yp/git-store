@@ -33,6 +33,7 @@ void backgroundMain() {
       await notifier.init();
       final s = S(settings.language == 'he');
       if (task == _downloadTask) return await _downloadPending(service, notifier, s);
+      service.store.edit((d) => d.settings.lastBackground = DateTime.now());
       final result = await service.checkAll();
       for (final r in result.fresh) {
         await notifier.newRelease(r, s, downloaded: false);

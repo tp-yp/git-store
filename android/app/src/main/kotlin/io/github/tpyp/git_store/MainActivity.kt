@@ -1,11 +1,13 @@
 package io.github.tpyp.git_store
 
+import android.annotation.SuppressLint
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.content.pm.PackageInfo
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
+import android.os.PowerManager
 import android.provider.Settings
 import android.webkit.MimeTypeMap
 import androidx.core.content.FileProvider
@@ -32,9 +34,31 @@ class MainActivity : FlutterActivity() {
                             null
                         },
                     )
+                    "batteryUnrestricted" -> result.success(
+                        getSystemService(PowerManager::class.java).isIgnoringBatteryOptimizations(packageName),
+                    )
+                    "askBatteryUnrestricted" -> {
+                        askBatteryUnrestricted()
+                        result.success(null)
+                    }
+                    "appSettings" -> {
+                        startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, ownUri()))
+                        result.success(null)
+                    }
                     else -> result.notImplemented()
                 }
             }
+    }
+
+    private fun ownUri(): Uri = Uri.parse("package:$packageName")
+
+    @SuppressLint("BatteryLife") // Checking for updates on time is what the app is for.
+    private fun askBatteryUnrestricted() {
+        try {
+            startActivity(Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, ownUri()))
+        } catch (_: ActivityNotFoundException) {
+            startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, ownUri()))
+        }
     }
 
     private fun code(info: PackageInfo): Long =
@@ -43,7 +67,7 @@ class MainActivity : FlutterActivity() {
     private fun open(file: File): String {
         val isApk = file.extension.equals("apk", ignoreCase = true)
         if (isApk && Build.VERSION.SDK_INT >= 26 && !packageManager.canRequestPackageInstalls()) {
-            startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:$packageName")))
+            startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, ownUri()))
             return "permission"
         }
         val type = if (isApk) {

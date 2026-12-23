@@ -93,3 +93,15 @@ Future<({String package, int version})?> readApk(String path) async {
 /// Android only. The version installed now, or null when it is not installed.
 Future<int?> installedVersionOf(String package) =>
     _channel.invokeMethod<int>('installedVersion', {'package': package});
+
+/// Android only. Whether the system lets the app work without battery limits.
+/// Without that it may put off the background check for a day or more.
+Future<bool> isBatteryUnrestricted() async =>
+    await _channel.invokeMethod<bool>('batteryUnrestricted') ?? false;
+
+/// Android only. Shows the system's own question about it.
+Future<void> askBatteryUnrestricted() => _channel.invokeMethod<void>('askBatteryUnrestricted');
+
+/// Android only. The system's page about this app. Some makers keep a separate
+/// "auto start" switch there, or near it.
+Future<void> openAppSettings() => _channel.invokeMethod<void>('appSettings');

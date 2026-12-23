@@ -34,6 +34,9 @@ class AppController extends ChangeNotifier {
   Timer? _watchTimer;
 
   bool checking = false;
+
+  /// Android: null until known, and on a computer.
+  bool? batteryUnrestricted;
   final Map<String, DownloadProgress> downloads = {};
   final Map<String, String> downloadErrors = {};
 
@@ -74,6 +77,7 @@ class AppController extends ChangeNotifier {
   /// The app came to the front: refresh what may have changed meanwhile.
   Future<void> resumed() async {
     await syncInstalled();
+    if (Platform.isAndroid) batteryUnrestricted = await isBatteryUnrestricted();
     final newest = repos.map((r) => r.lastChecked).nonNulls.fold<DateTime?>(
       null,
       (a, b) => a == null || b.isAfter(a) ? b : a,
@@ -222,9 +226,13 @@ class AppController extends ChangeNotifier {
       if (d.find(repo.id) == null) d.repos.add(repo);
     });
     _reload();
-    unawaited(notifier.askPermission());
     if (repo.autoDownload) _startAutoDownloads();
   }
+
+  /// Android: whether to explain and ask for what background checks need. Waits
+  /// for the first repository, when the reason is clear.
+  bool get shouldAskPermissions =>
+      Platform.isAndroid && repos.isNotEmpty && settings.background && !settings.permissionsAsked;
 
   void removeRepo(String id) {
     cancelDownload(id);

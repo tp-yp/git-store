@@ -86,6 +86,24 @@ class S {
   String get background => _('פעילות ברקע', 'Run in the background');
   String get backgroundDesktop => _('סגירת החלון משאירה את האפליקציה ליד השעון', 'Closing the window keeps the app in the system tray');
   String get backgroundAndroid => _('בדיקת שחרורים גם כשהאפליקציה סגורה', 'Check for releases while the app is closed');
+  String get permTitle => _('כדי שהבדיקה תפעל ברקע', 'So that checks run in the background');
+  String get permBody => _(
+    'אנדרואיד מגביל אפליקציות סגורות, ואז הבדיקה מתעכבת או לא פועלת. בשני המסכים הבאים המערכת תבקש ממך לאפשר התראות ופעילות ללא הגבלת סוללה.',
+    'Android limits closed apps, so checks may be late or never run. On the next two screens the system will ask you to allow notifications and unrestricted battery use.',
+  );
+  String get permGo => _('המשך', 'Continue');
+  String get permLater => _('לא עכשיו', 'Not now');
+  String get battery => _('פעילות ללא הגבלת סוללה', 'Unrestricted battery use');
+  String get batteryOn => _('מאושר', 'Allowed');
+  String get batteryOff => _('לא מאושר, ולכן הבדיקה ברקע עלולה להתעכב מאוד', 'Not allowed, so background checks may be very late');
+  String get allow => _('אישור', 'Allow');
+  String get lastBackground => _('הבדיקה האחרונה ברקע', 'Last background check');
+  String get never => _('עוד לא הייתה', 'None yet');
+  String get appSettings => _('הגדרות האפליקציה במערכת', 'System settings for this app');
+  String get appSettingsSub => _(
+    'בחלק מהמכשירים, כמו Xiaomi, צריך להפעיל גם "הפעלה אוטומטית"',
+    'Some phones, such as Xiaomi, also need "Autostart" turned on',
+  );
   String get autoStart => _('הפעלה עם הדלקת המחשב', 'Start with the computer');
   String get interval => _('תדירות הבדיקה', 'Check every');
   String hours(int h) => switch (h) {

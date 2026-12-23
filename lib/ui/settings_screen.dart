@@ -1,3 +1,4 @@
+import 'package:intl/intl.dart' as intl;
 import 'package:material_ui/material_ui.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 
@@ -105,6 +106,31 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     set.background,
                     (v) => ctl.changeSettings((x) => x.background = v),
                   ),
+                  if (!isDesktop && set.background) ...[
+                    ListTile(
+                      contentPadding: EdgeInsets.zero,
+                      title: Text(s.battery),
+                      subtitle: Text(ctl.batteryUnrestricted ?? false ? s.batteryOn : s.batteryOff),
+                      trailing: ctl.batteryUnrestricted ?? false
+                          ? const Icon(Icons.check_circle_outline)
+                          : FilledButton.tonal(onPressed: askBatteryUnrestricted, child: Text(s.allow)),
+                    ),
+                    ListTile(
+                      contentPadding: EdgeInsets.zero,
+                      title: Text(s.lastBackground),
+                      subtitle: Text(
+                        set.lastBackground == null
+                            ? s.never
+                            : intl.DateFormat('d.M.yyyy, HH:mm').format(set.lastBackground!),
+                      ),
+                    ),
+                    ListTile(
+                      contentPadding: EdgeInsets.zero,
+                      title: Text(s.appSettings),
+                      subtitle: Text(s.appSettingsSub),
+                      onTap: openAppSettings,
+                    ),
+                  ],
                   if (isDesktop) toggle(s.autoStart, null, set.autoStart, ctl.setAutoStart),
                   if (!isDesktop)
                     toggle(s.wifiOnly, null, set.wifiOnly, (v) => ctl.changeSettings((x) => x.wifiOnly = v)),

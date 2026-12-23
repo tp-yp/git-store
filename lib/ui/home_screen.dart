@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import '../app_controller.dart';
 import '../core/models.dart';
 import '../core/update_service.dart';
+import '../platform/device.dart';
 import 'add_screen.dart';
 import 'repo_detail.dart';
 import 'settings_screen.dart';
@@ -31,7 +32,10 @@ class _HomeScreenState extends State<HomeScreen> {
   void initState() {
     super.initState();
     widget.opened.addListener(_openFromNotification);
-    WidgetsBinding.instance.addPostFrameCallback((_) => _openFromNotification());
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _openFromNotification();
+      unawaited(_askPermissions());
+    });
   }
 
   @override
@@ -79,7 +83,31 @@ class _HomeScreenState extends State<HomeScreen> {
       context,
       MaterialPageRoute(builder: (_) => AddScreen(controller: ctl)),
     );
-    if (id != null && mounted) _open(id);
+    if (id == null || !mounted) return;
+    await _askPermissions();
+    if (mounted) _open(id);
+  }
+
+  Future<void> _askPermissions() async {
+    if (!ctl.shouldAskPermissions) return;
+    final s = S.of(context);
+    final go = await showDialog<bool>(
+      context: context,
+      barrierDismissible: false,
+      builder: (context) => AlertDialog(
+        title: Text(s.permTitle),
+        content: Text(s.permBody),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context, false), child: Text(s.permLater)),
+          FilledButton(onPressed: () => Navigator.pop(context, true), child: Text(s.permGo)),
+        ],
+      ),
+    );
+    ctl.changeSettings((x) => x.permissionsAsked = true);
+    if (go ?? false) {
+      await ctl.notifier.askPermission();
+      if (!await isBatteryUnrestricted()) await askBatteryUnrestricted();
+    }
   }
 
   Future<void> _check() async {

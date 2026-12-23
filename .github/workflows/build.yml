@@ -2,7 +2,7 @@ name: build
 
 # Every push is tested. The installers are built for a version tag (v1.2.3),
 # which also publishes a release, or on demand from the Actions tab, which leaves
-# them in a draft release named "preview".
+# them in a draft release named "test-build".
 #
 # Files are kept on a draft release and not as workflow artifacts, because
 # artifacts count against the account's storage quota.
@@ -18,7 +18,7 @@ permissions:
 
 env:
   FLUTTER_VERSION: 3.50.4
-  RELEASE: ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || 'preview' }}
+  RELEASE: ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || 'test-build' }}
   GH_TOKEN: ${{ github.token }}
   GH_REPO: ${{ github.repository }}
 
@@ -67,7 +67,9 @@ jobs:
           if [ "$state" = true ]; then
             gh release delete "$RELEASE" --yes
           fi
-          gh release create "$RELEASE" --draft --title "GitStore $v" --notes-file notes.md
+          title="GitStore $v"
+          case "$GITHUB_REF" in refs/tags/*) ;; *) title="לבדיקה בלבד, לא לפרסם ($v)" ;; esac
+          gh release create "$RELEASE" --draft --title "$title" --notes-file notes.md
 
   android:
     needs: draft
@@ -95,15 +97,19 @@ jobs:
           echo "$KEYSTORE" | base64 -d > "$RUNNER_TEMP/gitstore.jks"
           printf 'storeFile=%s\nstorePassword=%s\nkeyAlias=gitstore\nkeyPassword=%s\n' \
             "$RUNNER_TEMP/gitstore.jks" "$PASSWORD" "$PASSWORD" > android/key.properties
-      - run: flutter build apk --release --split-per-abi
-      - name: Collect
-        run: |
+      # One file for every phone. The emulator check needs an x86_64 build of the
+      # same code, which is removed before publishing.
+      - run: |
           v=$(sed -nE 's/^version: ([^+]+).*/\1/p' pubspec.yaml)
           mkdir out
-          for abi in arm64-v8a armeabi-v7a x86_64; do
-            cp "build/app/outputs/flutter-apk/app-$abi-release.apk" "out/GitStore-$v-android-$abi.apk"
-          done
-          "$ANDROID_HOME"/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -1)/apksigner verify --print-certs "out/GitStore-$v-android-arm64-v8a.apk"
+          flutter build apk --release --target-platform android-x64
+          cp build/app/outputs/flutter-apk/app-release.apk out/screen-emulator.apk
+          flutter build apk --release --target-platform android-arm,android-arm64
+          name="GitStore-$v-android.apk"
+          # Without the signing key it must not pass for the real file.
+          [ -f android/key.properties ] || name="TEST-KEY-$name"
+          cp build/app/outputs/flutter-apk/app-release.apk "out/$name"
+          "$ANDROID_HOME"/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -1)/apksigner verify --print-certs "out/$name"
       - run: gh release upload "$RELEASE" out/* --clobber
 
   android-smoke:
@@ -111,7 +117,7 @@ jobs:
     permissions: { contents: write }
     uses: ./.github/workflows/android-smoke.yml
     with:
-      release: ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || 'preview' }}
+      release: ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || 'test-build' }}
 
   windows:
     needs: draft
@@ -140,7 +146,7 @@ jobs:
         run: |
           $v = (Select-String -Path pubspec.yaml -Pattern '^version: ([^+]+)').Matches[0].Groups[1].Value
           New-Item -ItemType Directory out | Out-Null
-          Compress-Archive build\windows\x64\runner\Release\* "out\GitStore-$v-windows-x64-portable.zip"
+          Compress-Archive build\windows\x64\runner\Release\* "out\GitStore-$v-windows-portable.zip"
           if (-not (Get-Command iscc -ErrorAction SilentlyContinue) -and -not (Test-Path "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe")) { choco install innosetup -y --no-progress }
           $iscc = (Get-Command iscc -ErrorAction SilentlyContinue).Source
           if (-not $iscc) { $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" }
@@ -148,28 +154,8 @@ jobs:
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
       - run: gh release upload $env:RELEASE (Get-ChildItem out).FullName --clobber
 
-  linux:
-    needs: draft
-    if: needs.draft.outputs.build == 'true'
-    permissions: { contents: write }
-    runs-on: ubuntu-22.04
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@v5
-      - run: |
-          sudo apt-get update -qq
-          sudo apt-get install -y -qq libgtk-3-dev libx11-dev libxi-dev ninja-build clang cmake
-          git clone --quiet --depth 1 -b "$FLUTTER_VERSION" https://github.com/flutter/flutter "$RUNNER_TEMP/flutter"
-          echo "$RUNNER_TEMP/flutter/bin" >> "$GITHUB_PATH"
-      - run: flutter build linux --release
-      - run: |
-          v=$(sed -nE 's/^version: ([^+]+).*/\1/p' pubspec.yaml)
-          mkdir out
-          tar -C build/linux/x64/release --transform "s/^bundle/GitStore/" -czf "out/GitStore-$v-linux-x64.tar.gz" bundle
-      - run: gh release upload "$RELEASE" out/* --clobber
-
   release:
-    needs: [android-smoke, windows, linux]
+    needs: [android-smoke, windows]
     if: startsWith(github.ref, 'refs/tags/')
     runs-on: ubuntu-latest
     permissions: { contents: write }
