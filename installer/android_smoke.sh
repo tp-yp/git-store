@@ -116,10 +116,12 @@ shot 5-installed
 # With the app closed and its process gone, the system must still run the check.
 adb shell input keyevent HOME
 sleep 3
-adb shell am kill "$pkg"
+adb root && adb wait-for-device
+pid=$(adb shell pidof "$pkg" | tr -d '\r')
+adb shell "kill -9 $pid" # `am kill` spares a process that was just in use
 sleep 2
 if adb shell pidof "$pkg"; then echo 'The process did not end'; exit 1; fi
-adb root && adb wait-for-device
+adb shell settings put global auto_time 0
 adb shell "date @$(($(adb shell date +%s | tr -d '\r') + 7 * 3600))" # past the 6 hour interval
 adb logcat -c
 job=$(adb shell dumpsys jobscheduler "$pkg" | grep -oE 'JOB androidx.work.systemjobscheduler:[^ ]+/[0-9]+' | head -1 | grep -oE '[0-9]+$')
