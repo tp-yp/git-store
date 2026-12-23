@@ -17,9 +17,9 @@ adb install "$apk"
 adb logcat -c
 adb shell am start -W -n "$pkg/.MainActivity"
 sleep 20
-adb exec-out screencap -p > screens/android.png
-adb logcat -d > screens/logcat.txt
-if grep -E "FATAL EXCEPTION|E/flutter|E flutter" screens/logcat.txt; then exit 1; fi
+adb exec-out screencap -p > screens/screen-android.png
+adb logcat -d > screens/screen-logcat.txt
+if grep -E "FATAL EXCEPTION|E/flutter|E flutter" screens/screen-logcat.txt; then exit 1; fi
 adb shell pidof "$pkg"
 # The periodic check has to be registered with the system.
 adb shell dumpsys jobscheduler | grep -m1 "$pkg" || { echo "no background job"; exit 1; }

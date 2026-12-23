@@ -65,11 +65,12 @@ class DesktopShell with TrayListener, WindowListener {
     );
     try {
       if (Platform.isLinux && !await _linuxHasTray()) throw StateError('no tray');
-      await trayManager.setIcon(Platform.isWindows ? 'assets/icon.ico' : 'assets/icon.png');
+      await trayManager.setIcon('assets/icon.png');
       trayManager.addListener(this);
       _tray = true;
       await setStrings(strings);
-    } catch (_) {
+    } catch (e) {
+      stderr.writeln('No tray icon: $e');
       _tray = false;
     }
     // Without a tray icon a hidden window could not be brought back.

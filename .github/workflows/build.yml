@@ -1,7 +1,11 @@
 name: build
 
 # Every push is tested. The installers are built for a version tag (v1.2.3),
-# which also publishes a release, or on demand from the Actions tab.
+# which also publishes a release, or on demand from the Actions tab, which leaves
+# them in a draft release named "preview".
+#
+# Files are kept on a draft release and not as workflow artifacts, because
+# artifacts count against the account's storage quota.
 on:
   push:
     branches: [main]
@@ -14,6 +18,9 @@ permissions:
 
 env:
   FLUTTER_VERSION: 3.50.4
+  RELEASE: ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || 'preview' }}
+  GH_TOKEN: ${{ github.token }}
+  GH_REPO: ${{ github.repository }}
 
 jobs:
   test:
@@ -37,9 +44,25 @@ jobs:
           # Turns on the test that talks to the real GitHub.
           LIVE_GITHUB_TOKEN: ${{ github.token }}
 
-  android:
+  draft:
     needs: test
     if: github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/')
+    runs-on: ubuntu-latest
+    permissions: { contents: write }
+    steps:
+      - uses: actions/checkout@v5
+      - run: |
+          v=$(sed -nE 's/^version: ([^+]+).*/\1/p' pubspec.yaml)
+          awk -v v="$v" '$0 ~ "^## " v "$" {on=1; next} /^## / {on=0} on' CHANGELOG.md > notes.md
+          # Replaces an earlier draft only; a published release is never touched.
+          if [ "$(gh release view "$RELEASE" --json isDraft --jq .isDraft 2>/dev/null)" = true ]; then
+            gh release delete "$RELEASE" --yes
+          fi
+          gh release create "$RELEASE" --draft --title "GitStore $v" --notes-file notes.md
+
+  android:
+    needs: draft
+    permissions: { contents: write }
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
@@ -71,29 +94,18 @@ jobs:
             cp "build/app/outputs/flutter-apk/app-$abi-release.apk" "out/GitStore-$v-android-$abi.apk"
           done
           "$ANDROID_HOME"/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -1)/apksigner verify --print-certs "out/GitStore-$v-android-arm64-v8a.apk"
-      - uses: actions/upload-artifact@v4
-        with: { name: android, path: out, if-no-files-found: error }
-
-  android-smoke:
-    needs: android
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
-    steps:
-      - uses: actions/checkout@v5
-      - uses: actions/download-artifact@v4
-        with: { name: android, path: apk }
       - name: Start the app in an emulator
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
           sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
-          bash installer/android_smoke.sh apk/*x86_64.apk
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with: { name: android-screens, path: screens }
+          bash installer/android_smoke.sh out/*x86_64.apk
+      - if: always()
+        run: gh release upload "$RELEASE" screens/screen-* --clobber
+      - run: gh release upload "$RELEASE" out/* --clobber
 
   windows:
-    needs: test
-    if: github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/')
+    needs: draft
+    permissions: { contents: write }
     runs-on: windows-latest
     timeout-minutes: 45
     defaults:
@@ -111,9 +123,8 @@ jobs:
           foreach ($f in 'msvcp140.dll','vcruntime140.dll','vcruntime140_1.dll') { Copy-Item "$crt\$f" build\windows\x64\runner\Release -ErrorAction Stop }
       - name: Start the app
         run: ./installer/windows_smoke.ps1 build\windows\x64\runner\Release\GitStore.exe
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with: { name: windows-screens, path: screens }
+      - if: always()
+        run: gh release upload $env:RELEASE screens/screen-windows.png --clobber
       - name: Package
         run: |
           $v = (Select-String -Path pubspec.yaml -Pattern '^version: ([^+]+)').Matches[0].Groups[1].Value
@@ -124,12 +135,11 @@ jobs:
           if (-not $iscc) { $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" }
           & $iscc "/DVersion=$v" installer\GitStore.iss
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
-      - uses: actions/upload-artifact@v4
-        with: { name: windows, path: out, if-no-files-found: error }
+      - run: gh release upload $env:RELEASE (Get-ChildItem out).FullName --clobber
 
   linux:
-    needs: test
-    if: github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/')
+    needs: draft
+    permissions: { contents: write }
     runs-on: ubuntu-22.04
     timeout-minutes: 30
     steps:
@@ -144,23 +154,15 @@ jobs:
           v=$(sed -nE 's/^version: ([^+]+).*/\1/p' pubspec.yaml)
           mkdir out
           tar -C build/linux/x64/release --transform "s/^bundle/GitStore/" -czf "out/GitStore-$v-linux-x64.tar.gz" bundle
-      - uses: actions/upload-artifact@v4
-        with: { name: linux, path: out, if-no-files-found: error }
+      - run: gh release upload "$RELEASE" out/* --clobber
 
   release:
-    needs: [android-smoke, android, windows, linux]
+    needs: [android, windows, linux]
     if: startsWith(github.ref, 'refs/tags/')
     runs-on: ubuntu-latest
-    permissions:
-      contents: write
+    permissions: { contents: write }
     steps:
-      - uses: actions/checkout@v5
-      - uses: actions/download-artifact@v4
-        with: { path: dist }
-      - env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          v="${GITHUB_REF_NAME#v}"
-          awk -v v="$v" '$0 ~ "^## " v "$" {on=1; next} /^## / {on=0} on' CHANGELOG.md > notes.md
-          gh release create "$GITHUB_REF_NAME" --verify-tag --title "GitStore $v" --notes-file notes.md \
-            dist/android/* dist/windows/* dist/linux/*
+      - run: |
+          gh release view "$RELEASE" --json assets --jq '.assets[].name | select(startswith("screen-"))' |
+            while read -r f; do gh release delete-asset "$RELEASE" "$f" --yes; done
+          gh release edit "$RELEASE" --draft=false --latest

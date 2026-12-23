@@ -14,7 +14,8 @@ val keyProperties = Properties().apply {
 
 android {
     namespace = "io.github.tpyp.git_store"
-    compileSdk = flutter.compileSdkVersion
+    // Required by flutter_local_notifications; Flutter itself still defaults to 36.
+    compileSdk = 37
     ndkVersion = flutter.ndkVersion
 
     compileOptions {
