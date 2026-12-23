@@ -30,6 +30,9 @@ jobs:
           echo "$RUNNER_TEMP/flutter/bin" >> "$GITHUB_PATH"
       - run: flutter analyze
       - run: flutter test
+        env:
+          # Turns on the test that talks to the real GitHub.
+          LIVE_GITHUB_TOKEN: ${{ github.token }}
 
   android:
     needs: test

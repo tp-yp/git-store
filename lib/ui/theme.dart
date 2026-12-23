@@ -8,6 +8,8 @@ ThemeData buildTheme(Brightness brightness) {
   final scheme = ColorScheme.fromSeed(seedColor: _teal, brightness: brightness).copyWith(
     primary: dark ? const Color(0xFF7FCFCB) : _teal,
     onPrimary: dark ? const Color(0xFF00312F) : Colors.white,
+    primaryContainer: dark ? const Color(0xFF1D4A48) : const Color(0xFFCFE7E5),
+    onPrimaryContainer: dark ? const Color(0xFFCFE7E5) : const Color(0xFF0B4342),
     tertiary: _amber,
     onTertiary: const Color(0xFF3A2700),
     surface: dark ? const Color(0xFF111917) : const Color(0xFFF5F7F6),
@@ -30,6 +32,10 @@ ThemeData buildTheme(Brightness brightness) {
     ),
     inputDecorationTheme: InputDecorationTheme(
       border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
+    ),
+    floatingActionButtonTheme: FloatingActionButtonThemeData(
+      backgroundColor: scheme.primary,
+      foregroundColor: scheme.onPrimary,
     ),
     snackBarTheme: const SnackBarThemeData(behavior: SnackBarBehavior.floating),
   );
