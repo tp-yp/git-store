@@ -64,7 +64,9 @@ adb shell dumpsys jobscheduler "$pkg" | grep -m1 'SystemJobService' # the period
 
 # Add a real repository, with automatic downloads.
 tap 'הוספת מאגר'
-adb shell input text 'https://github.com/gsantner/markor'
+sleep 5
+adb shell input text 'gsantner/markor'
+sleep 8 # a slow emulator is still typing
 adb shell input keyevent 66
 wait_label 'הורדה אוטומטית' 40
 shot 2-found
