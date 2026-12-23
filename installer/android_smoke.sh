@@ -96,7 +96,7 @@ at=$(wait_label 'Install' 20)
 # shellcheck disable=SC2086
 adb shell input tap $at
 timeout 90 bash -c 'until adb shell pm list packages | grep -q net.gsantner.markor; do sleep 2; done'
-adb shell am start -n "$pkg/.MainActivity"
+tap 'Done'
 wait_label 'מעודכן' 30
 shot 5-installed
 
