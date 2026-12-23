@@ -49,19 +49,29 @@ jobs:
     if: github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/')
     runs-on: ubuntu-latest
     permissions: { contents: write }
+    outputs:
+      build: ${{ steps.draft.outputs.build }}
     steps:
       - uses: actions/checkout@v5
-      - run: |
+      - id: draft
+        run: |
+          state=$(gh release view "$RELEASE" --json isDraft --jq .isDraft 2>/dev/null || true)
+          if [ "$state" = false ]; then
+            # Published by hand, files included: leave it alone.
+            echo "build=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          echo "build=true" >> "$GITHUB_OUTPUT"
           v=$(sed -nE 's/^version: ([^+]+).*/\1/p' pubspec.yaml)
           awk -v v="$v" '$0 ~ "^## " v "$" {on=1; next} /^## / {on=0} on' CHANGELOG.md > notes.md
-          # Replaces an earlier draft only; a published release is never touched.
-          if [ "$(gh release view "$RELEASE" --json isDraft --jq .isDraft 2>/dev/null)" = true ]; then
+          if [ "$state" = true ]; then
             gh release delete "$RELEASE" --yes
           fi
           gh release create "$RELEASE" --draft --title "GitStore $v" --notes-file notes.md
 
   android:
     needs: draft
+    if: needs.draft.outputs.build == 'true'
     permissions: { contents: write }
     runs-on: ubuntu-latest
     timeout-minutes: 45
@@ -105,6 +115,7 @@ jobs:
 
   windows:
     needs: draft
+    if: needs.draft.outputs.build == 'true'
     permissions: { contents: write }
     runs-on: windows-latest
     timeout-minutes: 45
@@ -139,6 +150,7 @@ jobs:
 
   linux:
     needs: draft
+    if: needs.draft.outputs.build == 'true'
     permissions: { contents: write }
     runs-on: ubuntu-22.04
     timeout-minutes: 30
