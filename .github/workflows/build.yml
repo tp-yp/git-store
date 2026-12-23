@@ -1,0 +1,159 @@
+name: build
+
+# Every push is tested. The installers are built for a version tag (v1.2.3),
+# which also publishes a release, or on demand from the Actions tab.
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  FLUTTER_VERSION: 3.50.4
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+      - name: Tag matches the version in pubspec.yaml
+        if: startsWith(github.ref, 'refs/tags/')
+        run: grep -qE "^version: ${GITHUB_REF_NAME#v}(\+|$)" pubspec.yaml
+      - run: |
+          git clone --quiet --depth 1 -b "$FLUTTER_VERSION" https://github.com/flutter/flutter "$RUNNER_TEMP/flutter"
+          echo "$RUNNER_TEMP/flutter/bin" >> "$GITHUB_PATH"
+      - run: flutter analyze
+      - run: flutter test
+
+  android:
+    needs: test
+    if: github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/')
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v5
+        with: { distribution: temurin, java-version: 21 }
+      - run: |
+          git clone --quiet --depth 1 -b "$FLUTTER_VERSION" https://github.com/flutter/flutter "$RUNNER_TEMP/flutter"
+          echo "$RUNNER_TEMP/flutter/bin" >> "$GITHUB_PATH"
+      - name: Signing key
+        env:
+          KEYSTORE: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+        run: |
+          if [ -z "$KEYSTORE" ]; then
+            echo "::warning::No signing key: this APK cannot update an installed release."
+            case "$GITHUB_REF" in refs/tags/*) exit 1 ;; esac
+            exit 0
+          fi
+          echo "$KEYSTORE" | base64 -d > "$RUNNER_TEMP/gitstore.jks"
+          printf 'storeFile=%s\nstorePassword=%s\nkeyAlias=gitstore\nkeyPassword=%s\n' \
+            "$RUNNER_TEMP/gitstore.jks" "$PASSWORD" "$PASSWORD" > android/key.properties
+      - run: flutter build apk --release --split-per-abi
+      - name: Collect
+        run: |
+          v=$(sed -nE 's/^version: ([^+]+).*/\1/p' pubspec.yaml)
+          mkdir out
+          for abi in arm64-v8a armeabi-v7a x86_64; do
+            cp "build/app/outputs/flutter-apk/app-$abi-release.apk" "out/GitStore-$v-android-$abi.apk"
+          done
+          "$ANDROID_HOME"/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -1)/apksigner verify --print-certs "out/GitStore-$v-android-arm64-v8a.apk"
+      - uses: actions/upload-artifact@v4
+        with: { name: android, path: out, if-no-files-found: error }
+
+  android-smoke:
+    needs: android
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v4
+        with: { name: android, path: apk }
+      - name: Start the app in an emulator
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+          bash installer/android_smoke.sh apk/*x86_64.apk
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: android-screens, path: screens }
+
+  windows:
+    needs: test
+    if: github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/')
+    runs-on: windows-latest
+    timeout-minutes: 45
+    defaults:
+      run: { shell: pwsh }
+    steps:
+      - uses: actions/checkout@v5
+      - run: |
+          git clone --quiet --depth 1 -b $env:FLUTTER_VERSION https://github.com/flutter/flutter "$env:RUNNER_TEMP\flutter"
+          "$env:RUNNER_TEMP\flutter\bin" >> $env:GITHUB_PATH
+      - run: flutter build windows --release
+      - name: Add the Visual C++ runtime
+        run: |
+          $vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -property installationPath
+          $crt = Get-ChildItem "$vs\VC\Redist\MSVC\*\x64\Microsoft.VC*.CRT" -Directory | Select-Object -Last 1
+          foreach ($f in 'msvcp140.dll','vcruntime140.dll','vcruntime140_1.dll') { Copy-Item "$crt\$f" build\windows\x64\runner\Release -ErrorAction Stop }
+      - name: Start the app
+        run: ./installer/windows_smoke.ps1 build\windows\x64\runner\Release\GitStore.exe
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: windows-screens, path: screens }
+      - name: Package
+        run: |
+          $v = (Select-String -Path pubspec.yaml -Pattern '^version: ([^+]+)').Matches[0].Groups[1].Value
+          New-Item -ItemType Directory out | Out-Null
+          Compress-Archive build\windows\x64\runner\Release\* "out\GitStore-$v-windows-x64-portable.zip"
+          if (-not (Get-Command iscc -ErrorAction SilentlyContinue) -and -not (Test-Path "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe")) { choco install innosetup -y --no-progress }
+          $iscc = (Get-Command iscc -ErrorAction SilentlyContinue).Source
+          if (-not $iscc) { $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" }
+          & $iscc "/DVersion=$v" installer\GitStore.iss
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+      - uses: actions/upload-artifact@v4
+        with: { name: windows, path: out, if-no-files-found: error }
+
+  linux:
+    needs: test
+    if: github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/')
+    runs-on: ubuntu-22.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+      - run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq libgtk-3-dev libx11-dev libxi-dev ninja-build clang cmake
+          git clone --quiet --depth 1 -b "$FLUTTER_VERSION" https://github.com/flutter/flutter "$RUNNER_TEMP/flutter"
+          echo "$RUNNER_TEMP/flutter/bin" >> "$GITHUB_PATH"
+      - run: flutter build linux --release
+      - run: |
+          v=$(sed -nE 's/^version: ([^+]+).*/\1/p' pubspec.yaml)
+          mkdir out
+          tar -C build/linux/x64/release --transform "s/^bundle/GitStore/" -czf "out/GitStore-$v-linux-x64.tar.gz" bundle
+      - uses: actions/upload-artifact@v4
+        with: { name: linux, path: out, if-no-files-found: error }
+
+  release:
+    needs: [android-smoke, android, windows, linux]
+    if: startsWith(github.ref, 'refs/tags/')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v4
+        with: { path: dist }
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          v="${GITHUB_REF_NAME#v}"
+          awk -v v="$v" '$0 ~ "^## " v "$" {on=1; next} /^## / {on=0} on' CHANGELOG.md > notes.md
+          gh release create "$GITHUB_REF_NAME" --verify-tag --title "GitStore $v" --notes-file notes.md \
+            dist/android/* dist/windows/* dist/linux/*
