@@ -2,7 +2,6 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:git_store/core/asset_matcher.dart';
-import 'package:git_store/core/github_api.dart';
 import 'package:git_store/core/models.dart';
 import 'package:git_store/core/store.dart';
 import 'package:git_store/core/update_service.dart';
