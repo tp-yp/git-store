@@ -94,14 +94,26 @@ jobs:
             cp "build/app/outputs/flutter-apk/app-$abi-release.apk" "out/GitStore-$v-android-$abi.apk"
           done
           "$ANDROID_HOME"/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -1)/apksigner verify --print-certs "out/GitStore-$v-android-arm64-v8a.apk"
+      - run: gh release upload "$RELEASE" out/* --clobber
+
+  # A machine of its own: the emulator does not fit next to the build's files.
+  android-smoke:
+    needs: android
+    permissions: { contents: write }
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v5
       - name: Start the app in an emulator
         run: |
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/.ghcup "$ANDROID_HOME/ndk"
+          df -h /
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
           sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
-          bash installer/android_smoke.sh out/*x86_64.apk
+          gh release download "$RELEASE" --pattern '*x86_64.apk' --dir apk
+          bash installer/android_smoke.sh apk/*.apk
       - if: always()
         run: gh release upload "$RELEASE" screens/screen-* --clobber
-      - run: gh release upload "$RELEASE" out/* --clobber
 
   windows:
     needs: draft
@@ -157,7 +169,7 @@ jobs:
       - run: gh release upload "$RELEASE" out/* --clobber
 
   release:
-    needs: [android, windows, linux]
+    needs: [android-smoke, windows, linux]
     if: startsWith(github.ref, 'refs/tags/')
     runs-on: ubuntu-latest
     permissions: { contents: write }
