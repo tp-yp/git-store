@@ -28,14 +28,15 @@ finish() {
 }
 trap finish EXIT
 
-# Prints the centre of the element whose label starts with $1.
+# Prints the centre of the element with a line of text starting with $1. Flutter
+# joins the texts of neighbouring labels into one, a line for each.
 find_label() {
   adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1 || return 1
   adb exec-out cat /sdcard/ui.xml | python3 -c '
 import re, sys, xml.etree.ElementTree as E
 for n in E.fromstring(sys.stdin.buffer.read()).iter("node"):
     label = n.get("content-desc") or n.get("text") or ""
-    if label.startswith(sys.argv[1]):
+    if any(line.startswith(sys.argv[1]) for line in label.splitlines()):
         x1, y1, x2, y2 = map(int, re.findall(r"\d+", n.get("bounds")))
         print((x1 + x2) // 2, (y1 + y2) // 2)
         break
