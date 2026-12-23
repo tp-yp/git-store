@@ -34,7 +34,9 @@ find_label() {
   adb exec-out cat /sdcard/ui.xml | python3 -c '
 import re, sys, xml.etree.ElementTree as E
 want = sys.argv[1]
-nodes = [(n.get("content-desc") or n.get("text") or "", n) for n in E.fromstring(sys.stdin.buffer.read()).iter("node")]
+# Flutter wraps right-to-left text in invisible direction marks.
+clean = lambda t: re.sub("[\u200e\u200f\u202a-\u202e\u2066-\u2069]", "", t)
+nodes = [(clean(n.get("content-desc") or n.get("text") or ""), n) for n in E.fromstring(sys.stdin.buffer.read()).iter("node")]
 hits = [n for label, n in nodes if label == want]
 hits += [n for label, n in nodes if re.search(r"(?<!\S)" + re.escape(want) + r"(?!\S)", label)]
 if not hits:
