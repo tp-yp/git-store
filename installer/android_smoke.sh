@@ -117,7 +117,7 @@ shot 5-installed
 adb shell input swipe 540 1800 540 900 300
 sleep 1
 tap 'תרגום לעברית'
-wait_label 'הצגת המקור' 180
+wait_label 'הצגת המקור' 180 || { adb logcat -d | grep -A25 'W GitStore'; exit 1; }
 shot 5b-translated
 adb exec-out cat /sdcard/ui.xml | grep -oE 'content-desc="[^"]+"' | cut -c1-400
 adb shell input swipe 540 900 540 1800 300

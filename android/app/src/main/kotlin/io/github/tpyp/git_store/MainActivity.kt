@@ -9,6 +9,7 @@ import android.net.Uri
 import android.os.Build
 import android.os.PowerManager
 import android.provider.Settings
+import android.util.Log
 import android.webkit.MimeTypeMap
 import androidx.core.content.FileProvider
 import com.google.android.gms.tasks.Tasks
@@ -64,13 +65,17 @@ class MainActivity : FlutterActivity() {
         )
         translator.downloadModelIfNeeded()
             .addOnFailureListener {
+                Log.w("GitStore", "No translation model", it)
                 translator.close()
                 result.error("model", it.message, null)
             }
             .addOnSuccessListener {
                 Tasks.whenAllSuccess<String>(texts.map(translator::translate))
                     .addOnSuccessListener { result.success(it) }
-                    .addOnFailureListener { result.error("translate", it.message, null) }
+                    .addOnFailureListener {
+                        Log.w("GitStore", "Translation failed", it)
+                        result.error("translate", it.message, null)
+                    }
                     .addOnCompleteListener { translator.close() }
             }
     }
