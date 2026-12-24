@@ -1,6 +1,7 @@
 import 'package:intl/intl.dart' as intl;
 import 'package:material_ui/material_ui.dart';
 import 'package:package_info_plus/package_info_plus.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../app_controller.dart';
 import '../platform/device.dart';
@@ -16,18 +17,25 @@ class SettingsScreen extends StatefulWidget {
 
 class _SettingsScreenState extends State<SettingsScreen> {
   late final _token = TextEditingController(text: widget.controller.settings.token);
+  late final _gemini = TextEditingController(text: widget.controller.settings.geminiKey);
   final _version = PackageInfo.fromPlatform();
 
   @override
   void dispose() {
     _token.dispose();
+    _gemini.dispose();
     super.dispose();
   }
 
-  void _saveToken() {
-    final value = _token.text.trim();
-    if (value != widget.controller.settings.token) {
-      widget.controller.changeSettings((x) => x.token = value);
+  void _saveKeys() {
+    final token = _token.text.trim(), gemini = _gemini.text.trim();
+    final now = widget.controller.settings;
+    if (token != now.token || gemini != now.geminiKey) {
+      widget.controller.changeSettings(
+        (x) => x
+          ..token = token
+          ..geminiKey = gemini,
+      );
     }
   }
 
@@ -55,6 +63,30 @@ class _SettingsScreenState extends State<SettingsScreen> {
         subtitle: sub == null ? null : Text(sub),
         value: value,
         onChanged: onChanged,
+      );
+      Widget secret(String label, TextEditingController text, VoidCallback save) => Focus(
+        onFocusChange: (focused) {
+          if (!focused) save();
+        },
+        child: TextField(
+          controller: text,
+          obscureText: true,
+          autocorrect: false,
+          enableSuggestions: false,
+          textDirection: TextDirection.ltr,
+          decoration: InputDecoration(
+            labelText: label,
+            suffixIcon: IconButton(
+              tooltip: s.save,
+              icon: const Icon(Icons.check),
+              onPressed: () {
+                save();
+                FocusScope.of(context).unfocus();
+              },
+            ),
+          ),
+          onSubmitted: (_) => save(),
+        ),
       );
       return Scaffold(
         appBar: AppBar(title: Text(s.settings)),
@@ -136,28 +168,35 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     toggle(s.wifiOnly, null, set.wifiOnly, (v) => ctl.changeSettings((x) => x.wifiOnly = v)),
                   toggle(s.deleteOld, null, set.deleteOld, (v) => ctl.changeSettings((x) => x.deleteOld = v)),
                   const Divider(height: 36),
-                  Focus(
-                    onFocusChange: (focused) {
-                      if (!focused) _saveToken();
-                    },
-                    child: TextField(
-                      controller: _token,
-                      obscureText: true,
-                      autocorrect: false,
-                      enableSuggestions: false,
-                      textDirection: TextDirection.ltr,
-                      decoration: InputDecoration(
-                        labelText: s.token,
-                        suffixIcon: IconButton(tooltip: s.save, icon: const Icon(Icons.check), onPressed: () {
-                          _saveToken();
-                          FocusScope.of(context).unfocus();
-                        }),
-                      ),
-                      onSubmitted: (_) => _saveToken(),
-                    ),
-                  ),
+                  secret(s.token, _token, _saveKeys),
                   const SizedBox(height: 8),
                   Text(s.tokenHelp, style: muted),
+                  if (s.he) ...[
+                    const Divider(height: 36),
+                    Text(s.translation, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w600)),
+                    const SizedBox(height: 8),
+                    SwitchListTile(
+                      contentPadding: EdgeInsets.zero,
+                      title: Text(s.autoTranslate),
+                      subtitle: Text(ctl.canTranslate ? s.autoTranslateSub : s.autoTranslateNeedsKey),
+                      value: set.autoTranslate && ctl.canTranslate,
+                      onChanged: ctl.canTranslate ? (v) => ctl.changeSettings((x) => x.autoTranslate = v) : null,
+                    ),
+                    const SizedBox(height: 8),
+                    secret(s.geminiKey, _gemini, _saveKeys),
+                    const SizedBox(height: 8),
+                    Text(s.geminiHelp(!isDesktop), style: muted),
+                    Align(
+                      alignment: AlignmentDirectional.centerStart,
+                      child: TextButton(
+                        onPressed: () => launchUrl(
+                          Uri.parse('https://aistudio.google.com/apikey'),
+                          mode: LaunchMode.externalApplication,
+                        ),
+                        child: Text(s.getKey),
+                      ),
+                    ),
+                  ],
                   const SizedBox(height: 28),
                   FutureBuilder(
                     future: _version,

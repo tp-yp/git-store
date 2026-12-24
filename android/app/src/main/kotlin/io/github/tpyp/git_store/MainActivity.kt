@@ -11,6 +11,10 @@ import android.os.PowerManager
 import android.provider.Settings
 import android.webkit.MimeTypeMap
 import androidx.core.content.FileProvider
+import com.google.android.gms.tasks.Tasks
+import com.google.mlkit.nl.translate.TranslateLanguage
+import com.google.mlkit.nl.translate.Translation
+import com.google.mlkit.nl.translate.TranslatorOptions
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
@@ -45,8 +49,29 @@ class MainActivity : FlutterActivity() {
                         startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, ownUri()))
                         result.success(null)
                     }
+                    "translate" -> translate(call.argument<List<String>>("texts")!!, result)
                     else -> result.notImplemented()
                 }
+            }
+    }
+
+    private fun translate(texts: List<String>, result: MethodChannel.Result) {
+        val translator = Translation.getClient(
+            TranslatorOptions.Builder()
+                .setSourceLanguage(TranslateLanguage.ENGLISH)
+                .setTargetLanguage(TranslateLanguage.HEBREW)
+                .build(),
+        )
+        translator.downloadModelIfNeeded()
+            .addOnFailureListener {
+                translator.close()
+                result.error("model", it.message, null)
+            }
+            .addOnSuccessListener {
+                Tasks.whenAllSuccess<String>(texts.map(translator::translate))
+                    .addOnSuccessListener { result.success(it) }
+                    .addOnFailureListener { result.error("translate", it.message, null) }
+                    .addOnCompleteListener { translator.close() }
             }
     }
 

@@ -1,6 +1,7 @@
 import 'package:flutter/widgets.dart';
 
 import '../core/github_api.dart';
+import '../core/translator.dart';
 
 /// Every text in the app, in both languages, side by side.
 class S {
@@ -63,6 +64,36 @@ class S {
   );
   String get notes => _('הערות הגרסה', 'Release notes');
   String get noNotes => _('לשחרור הזה לא נכתבו הערות.', 'This release has no notes.');
+  // Translation is into Hebrew, so its texts only show in the Hebrew interface.
+  String get translate => _('תרגום לעברית', 'Translate to Hebrew');
+  String get translateInGoogle => _('תרגום ב-Google Translate', 'Translate with Google');
+  String get translating => _('מתרגם…', 'Translating…');
+  String get showOriginal => _('הצגת המקור', 'Show original');
+  String get showTranslation => _('הצגת התרגום', 'Show translation');
+  String get pasteInGoogle => _('ההערות ארוכות, ולכן הועתקו. נשאר להדביק אותן בדף שנפתח.', 'The notes are long, so they were copied. Paste them in the page that opened.');
+  String translatedBy(bool gemini) => gemini
+      ? _('תורגם אוטומטית על ידי Google Gemini', 'Translated by Google Gemini')
+      : _('תורגם אוטומטית במכשיר על ידי Google Translate', 'Translated on this device by Google Translate');
+  String get translation => _('תרגום הערות הגרסה', 'Release note translation');
+  String get autoTranslate => _('תרגום אוטומטי לעברית', 'Translate to Hebrew automatically');
+  String get autoTranslateSub => _('הערות באנגלית יוצגו מתורגמות, והמקור נשאר בלחיצה', 'English notes are shown translated, with the original one tap away');
+  String get autoTranslateNeedsKey => _('במחשב צריך לשם כך מפתח Gemini', 'On a computer this needs a Gemini key');
+  String get geminiKey => _('מפתח Gemini (לא חובה)', 'Gemini key (optional)');
+  String geminiHelp(bool android) =>
+      (android
+          ? _('בלי מפתח התרגום נעשה בטלפון עצמו, ובפעם הראשונה יורדים לשם כך קובצי שפה. ', 'Without a key the phone itself translates, after downloading language files once. ')
+          : _('בלי מפתח, כפתור התרגום פותח את Google Translate בדפדפן. ', 'Without a key the button opens Google Translate in the browser. ')) +
+      _(
+        'מפתח אישי של גוגל, שיש לו מסלול חינמי, נותן תרגום טוב יותר. ההערות נשלחות אז לגוגל, ובמסלול החינמי היא רשאית להשתמש בהן, ולכן הוא פחות מתאים למאגרים פרטיים. המפתח נשמר במכשיר הזה בלבד, ללא הצפנה.',
+        'A personal Google key, which has a free tier, translates better. The notes are then sent to Google, which may use them on the free tier, so it suits private repositories less. The key is stored on this device only, unencrypted.',
+      );
+  String get getKey => _('קבלת מפתח', 'Get a key');
+  String translateError(TranslateError e) => switch (e) {
+    TranslateError.offline => _('לא הצלחתי להגיע לשירות התרגום. כדאי לבדוק את האינטרנט ולנסות שוב.', 'Cannot reach the translation service. Check your connection and try again.'),
+    TranslateError.limit => _('נגמרה מכסת התרגום של המפתח. אפשר לנסות מאוחר יותר.', 'The key\'s translation limit is used up. Try again later.'),
+    TranslateError.badKey => _('גוגל דחתה את מפתח Gemini. צריך לעדכן אותו בהגדרות.', 'Google rejected the Gemini key. Update it in Settings.'),
+    TranslateError.failed => _('התרגום לא הצליח. אפשר לנסות שוב.', 'The translation failed. You can try again.'),
+  };
   String get file => _('הקובץ שנבחר', 'Chosen file');
   String get change => _('החלפה', 'Change');
   String get autoDownload => _('הורדה אוטומטית', 'Download automatically');

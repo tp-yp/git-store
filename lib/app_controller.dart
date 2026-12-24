@@ -8,6 +8,7 @@ import 'core/downloader.dart';
 import 'core/github_api.dart';
 import 'core/models.dart';
 import 'core/store.dart';
+import 'core/translator.dart';
 import 'core/update_service.dart';
 import 'platform/background.dart';
 import 'platform/desktop.dart' as desktop;
@@ -39,6 +40,8 @@ class AppController extends ChangeNotifier {
   bool? batteryUnrestricted;
   final Map<String, DownloadProgress> downloads = {};
   final Map<String, String> downloadErrors = {};
+  final Set<String> translating = {};
+  final Map<String, TranslateError> translateErrors = {};
 
   AppSettings get settings => _data.settings;
   List<TrackedRepo> get repos => _data.repos;
@@ -270,6 +273,41 @@ class AppController extends ChangeNotifier {
       // Stored on the repository and shown there.
     }
     _reload();
+  }
+
+  /// A computer has no translator of its own, so there it takes a Gemini key.
+  bool get canTranslate => settings.geminiKey.isNotEmpty || Platform.isAndroid;
+
+  /// The Hebrew notes of the current release, when they were already made.
+  String? translationOf(TrackedRepo r) {
+    // With a key, the phone's own simpler translation is made again.
+    if (r.translatedText == null || (settings.geminiKey.isNotEmpty && r.translatedBy != 'gemini')) return null;
+    return r.translatedFrom == notesFingerprint(r.latest?.notes ?? '') ? r.translatedText : null;
+  }
+
+  Future<void> translate(String id) async {
+    final notes = find(id)?.latest?.notes;
+    if (notes == null || !canTranslate || !translating.add(id)) return;
+    translateErrors.remove(id);
+    notifyListeners();
+    final key = settings.geminiKey;
+    try {
+      final source = cleanNotes(notes);
+      final text = key.isNotEmpty
+          ? await GeminiTranslator(service.client, key).translate(source)
+          : await translateMarkdown(source, translateOnDevice);
+      service.store.editRepo(id, (r) {
+        r
+          ..translatedFrom = notesFingerprint(notes)
+          ..translatedText = text
+          ..translatedBy = key.isNotEmpty ? 'gemini' : 'device';
+      });
+    } on TranslateException catch (e) {
+      translateErrors[id] = e.kind;
+    } finally {
+      translating.remove(id);
+      _reload();
+    }
   }
 
   void changeSettings(void Function(AppSettings s) change) {

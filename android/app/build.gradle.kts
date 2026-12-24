@@ -32,6 +32,17 @@ android {
         versionName = flutter.versionName
     }
 
+    packaging {
+        jniLibs {
+            // Compressed inside the APK: the translation library alone is 28 MB.
+            useLegacyPackaging = true
+            // Flutter passes the platforms it builds for. Libraries for others are
+            // dead weight, and would let the app install where it cannot start.
+            val platforms = (project.findProperty("target-platform") as String?).orEmpty()
+            if (platforms.isNotEmpty() && "x64" !in platforms) excludes += listOf("lib/x86/**", "lib/x86_64/**")
+        }
+    }
+
     signingConfigs {
         if (keyProperties.containsKey("storeFile")) {
             create("release") {
@@ -63,4 +74,5 @@ flutter {
 dependencies {
     coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.5")
     implementation("androidx.core:core-ktx:1.17.0")
+    implementation("com.google.mlkit:translate:17.0.3")
 }

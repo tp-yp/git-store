@@ -7,6 +7,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../core/asset_matcher.dart';
+import '../core/translator.dart';
 
 final bool isDesktop = Platform.isWindows || Platform.isLinux || Platform.isMacOS;
 
@@ -76,6 +77,16 @@ Future<void> revealInFolder(String path) async {
     await Process.start('explorer.exe', ['/select,', path], mode: ProcessStartMode.detached);
   } else {
     await launchUrl(Uri.directory(p.dirname(path)));
+  }
+}
+
+/// Android only. English sentences to Hebrew, on the phone itself. The first use
+/// downloads the language files.
+Future<List<String>> translateOnDevice(List<String> texts) async {
+  try {
+    return await _channel.invokeListMethod<String>('translate', {'texts': texts}) ?? const [];
+  } on PlatformException catch (e) {
+    throw TranslateException(e.code == 'model' ? TranslateError.offline : TranslateError.failed);
   }
 }
 

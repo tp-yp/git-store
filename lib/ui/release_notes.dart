@@ -3,36 +3,22 @@ import 'package:intl/intl.dart' as intl;
 import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 
-/// Release notes are often written with bits of HTML that Markdown would show
-/// as raw tags.
-String cleanNotes(String notes) => notes
-    .replaceAll('\r\n', '\n')
-    .replaceAll(RegExp(r'<!--.*?-->', dotAll: true), '')
-    .replaceAll(RegExp(r'<br\s*/?>', caseSensitive: false), '\n')
-    .replaceAllMapped(
-      RegExp(r'<summary>(.*?)</summary>', caseSensitive: false, dotAll: true),
-      (m) => '\n**${m[1]!.trim()}**\n\n',
-    )
-    .replaceAll(
-      RegExp(
-        r'</?(?:details|p|div|span|img|picture|source|center|sub|sup|kbd|table|thead|tbody|tr|td|th|h[1-6]|b|i|strong|em|a|ul|ol|li|video)(?:\s[^>]*)?/?>',
-        caseSensitive: false,
-      ),
-      '',
-    )
-    .trim();
+import '../core/translator.dart';
 
 class ReleaseNotes extends StatelessWidget {
-  const ReleaseNotes({super.key, required this.notes, required this.repoUrl});
+  const ReleaseNotes({super.key, required this.notes, required this.repoUrl, this.rtl});
   final String notes;
   final String repoUrl;
+
+  /// Null: the direction the notes were written in.
+  final bool? rtl;
 
   @override
   Widget build(BuildContext context) {
     final text = cleanNotes(notes);
     final c = Theme.of(context).colorScheme;
     // Notes keep the direction they were written in, whatever the app language.
-    final rtl = intl.Bidi.detectRtlDirectionality(text);
+    final rtl = this.rtl ?? intl.Bidi.detectRtlDirectionality(text);
     final body = TextStyle(fontFamily: 'Rubik', fontSize: 15, height: 1.6, color: c.onSurface);
     TextStyle heading(double size) => body.copyWith(fontSize: size, fontWeight: FontWeight.w600, height: 1.4);
     final code = TextStyle(fontFamily: 'monospace', fontSize: 13.5, color: c.onSurface, backgroundColor: c.surfaceContainerHighest);

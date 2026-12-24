@@ -151,6 +151,9 @@ class TrackedRepo {
     this.installedKey,
     this.packageName,
     this.packageVersionCode,
+    this.translatedFrom,
+    this.translatedText,
+    this.translatedBy,
   });
 
   final String owner;
@@ -182,6 +185,12 @@ class TrackedRepo {
   String? packageName;
   int? packageVersionCode;
 
+  /// Hebrew release notes, the fingerprint of the notes they were made from, and
+  /// what made them: 'gemini' or 'device'.
+  String? translatedFrom;
+  String? translatedText;
+  String? translatedBy;
+
   String get id => '$owner/$name'.toLowerCase();
   String get fullName => '$owner/$name';
   String get url => 'https://github.com/$owner/$name';
@@ -207,6 +216,9 @@ class TrackedRepo {
     installedKey: j['installedKey'] as String?,
     packageName: j['packageName'] as String?,
     packageVersionCode: j['packageVersionCode'] as int?,
+    translatedFrom: j['translatedFrom'] as String?,
+    translatedText: j['translatedText'] as String?,
+    translatedBy: j['translatedBy'] as String?,
   );
 
   Map<String, dynamic> toJson() => {
@@ -228,6 +240,9 @@ class TrackedRepo {
     'installedKey': installedKey,
     'packageName': packageName,
     'packageVersionCode': packageVersionCode,
+    'translatedFrom': translatedFrom,
+    'translatedText': translatedText,
+    'translatedBy': translatedBy,
   };
 }
 
@@ -241,6 +256,8 @@ class AppSettings {
     this.wifiOnly = true,
     this.deleteOld = false,
     this.token = '',
+    this.autoTranslate = false,
+    this.geminiKey = '',
     this.permissionsAsked = false,
     this.lastBackground,
   });
@@ -253,6 +270,8 @@ class AppSettings {
   bool wifiOnly;
   bool deleteOld;
   String token;
+  bool autoTranslate;
+  String geminiKey;
 
   /// Android: the background permissions were explained and asked for once.
   bool permissionsAsked;
@@ -269,6 +288,8 @@ class AppSettings {
     wifiOnly: (j['wifiOnly'] as bool?) ?? true,
     deleteOld: (j['deleteOld'] as bool?) ?? false,
     token: (j['token'] as String?) ?? '',
+    autoTranslate: (j['autoTranslate'] as bool?) ?? false,
+    geminiKey: (j['geminiKey'] as String?) ?? '',
     permissionsAsked: (j['permissionsAsked'] as bool?) ?? false,
     lastBackground: DateTime.tryParse((j['lastBackground'] as String?) ?? ''),
   );
@@ -282,6 +303,8 @@ class AppSettings {
     'wifiOnly': wifiOnly,
     'deleteOld': deleteOld,
     'token': token,
+    'autoTranslate': autoTranslate,
+    'geminiKey': geminiKey,
     'permissionsAsked': permissionsAsked,
     'lastBackground': lastBackground?.toIso8601String(),
   };

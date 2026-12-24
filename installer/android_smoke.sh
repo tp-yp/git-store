@@ -113,6 +113,15 @@ tap 'Done'
 wait_label 'מעודכן' 30
 shot 5-installed
 
+# Translate the notes on the phone itself.
+adb shell input swipe 540 1800 540 900 300
+sleep 1
+tap 'תרגום לעברית'
+wait_label 'הצגת המקור' 180
+shot 5b-translated
+adb exec-out cat /sdcard/ui.xml | grep -oE 'content-desc="[^"]+"' | cut -c1-400
+adb shell input swipe 540 900 540 1800 300
+
 # With the app closed and its process gone, the system must still run the check.
 adb shell input keyevent HOME
 sleep 3

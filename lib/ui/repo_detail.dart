@@ -7,7 +7,7 @@ import '../core/models.dart';
 import '../core/update_service.dart';
 import '../platform/device.dart';
 import 'asset_picker.dart';
-import 'release_notes.dart';
+import 'notes_section.dart';
 import 'strings.dart';
 import 'widgets.dart';
 
@@ -189,13 +189,7 @@ class RepoDetail extends StatelessWidget {
         ),
         if (release != null) ...[
           const Divider(height: 36),
-          Text(s.notes, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w600)),
-          if (release.title != release.tag) ...[const SizedBox(height: 4), Ltr(release.title, maxLines: 3, style: muted)],
-          const SizedBox(height: 12),
-          if (cleanNotes(release.notes).isEmpty)
-            Text(s.noNotes, style: muted)
-          else
-            ReleaseNotes(notes: release.notes, repoUrl: repo.url),
+          NotesSection(key: ValueKey(repo.id), controller: controller, repo: repo),
         ],
       ],
     );
