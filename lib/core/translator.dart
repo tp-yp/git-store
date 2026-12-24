@@ -183,10 +183,11 @@ class GeminiTranslator {
 /// structure, code, links and names are set aside and put back afterwards.
 Future<String> translateMarkdown(
   String markdown,
-  Future<List<String>> Function(List<String> texts) engine,
-) async {
+  Future<List<String>> Function(List<String> texts) engine, {
+  String project = '',
+}) async {
   final (head, rest) = _limit(markdown);
-  final lines = [for (final l in _parse(head)) l];
+  final lines = _parse(head, project).toList();
   final units = [
     for (final l in lines)
       for (final part in l.parts)
@@ -226,7 +227,7 @@ class _Line {
 
 final _hasWord = RegExp('[A-Za-z]{2,}');
 
-Iterable<_Line> _parse(String text) sync* {
+Iterable<_Line> _parse(String text, String project) sync* {
   String? fence;
   for (final line in text.split('\n')) {
     final f = RegExp(r'^\s*(```+|~~~+)').firstMatch(line)?[1];
@@ -246,15 +247,15 @@ Iterable<_Line> _parse(String text) sync* {
       final cells = body.split(RegExp(r'(?<!\\)\|'));
       yield _Line([
         m[1]!,
-        for (final (i, c) in cells.indexed) ...[if (i > 0) '|', ..._sentence(c)],
+        for (final (i, c) in cells.indexed) ...[if (i > 0) '|', ..._sentence(c, project)],
       ]);
     } else {
-      yield _Line([m[1]!, ..._sentence(body)]);
+      yield _Line([m[1]!, ..._sentence(body, project)]);
     }
   }
 }
 
-List<Object> _sentence(String text) {
+List<Object> _sentence(String text, String project) {
   var body = text.trim();
   if (body.isEmpty) return [text];
   final lead = text.substring(0, text.indexOf(body));
@@ -267,13 +268,18 @@ List<Object> _sentence(String text) {
   }
   // Emphasis on a few words rarely lands on the right ones in another language.
   body = body.replaceAllMapped(RegExp(r'\*\*([^*]+)\*\*'), (m) => m[1]!);
-  final sentence = _Sentence(body);
+  final sentence = _Sentence(body, project);
   if (!sentence.pieces.any(_hasWord.hasMatch)) return [text];
   return [lead + wrap, sentence, wrap + tail];
 }
 
 class _Sentence {
-  _Sentence(String source) {
+  /// [project] is a name to keep, whatever ordinary word it may be.
+  _Sentence(String source, String project) {
+    final plain = source.replaceAll(RegExp(r'\S+://\S*|`[^`]*`|\]\([^)]*\)|@\S+'), '');
+    final words = RegExp('[A-Za-z]{2,}').allMatches(plain).map((m) => m[0]!);
+    // Not a heading written in Title Case, so a capital marks a name.
+    final prose = words.where((w) => w[0] == w[0].toLowerCase()).length * 2 > words.length;
     var last = 0;
     final out = StringBuffer();
     void keep(int start, int end, String token) {
@@ -287,6 +293,14 @@ class _Sentence {
 
     for (final m in _special.allMatches(source)) {
       final label = m.namedGroup('label');
+      final word = m.namedGroup('word');
+      if (word != null) {
+        final inside = RegExp(r'[\w,)`] $').hasMatch(source.substring(0, m.start));
+        final name = word.toLowerCase() == project.toLowerCase() ||
+            RegExp('[a-z][A-Z]').hasMatch(word) ||
+            (prose && inside);
+        if (!name) continue;
+      }
       if (label != null && label.contains(' ') && !label.contains('`')) {
         // Text of a link: translated, between two placeholders.
         final open = m.start + 1, close = open + label.length;
@@ -306,14 +320,15 @@ class _Sentence {
     r'`+[^`]+`+' // code
     r'|!\[[^\]]*\]\([^)]*\)' // image
     r'|\[(?<label>[^\[\]]+)\]\([^)\s]*(?:\s+"[^"]*")?\)' // link
-    r'|<?https?://[^\s)>\]]+>?'
+    r'|<?\b[a-z][a-z0-9+.-]*://[^\s)>\]]*>?'
     r'|(?<![\w.])@[\w-]+(?:\[bot\])?' // user
     r'|(?:[\w.-]+/[\w.-]+)?#\d+' // issue
     r'|\b(?=[0-9a-f]*\d)[0-9a-f]{7,40}\b' // commit
     r'|\bv?\d+(?:\.\d+)+[\w.+-]*\b' // version
     r'|\b\w+(?:[_/\\.-]\w+)*\.[a-z]{1,2}[a-z0-9]{1,2}\b' // file name
     r'|\b[A-Za-z]\w*_\w+\b' // identifier
-    r'|(?<!\S)--?[a-z][\w-]*', // option
+    r'|(?<!\S)--?[a-z][\w-]*' // option
+    r'|\b(?<word>[A-Z]\w+)\b', // perhaps a name
   );
 
   late final String masked;

@@ -135,7 +135,7 @@ adb shell "date @$(($(adb shell date +%s | tr -d '\r') + 7 * 3600))" # past the 
 adb logcat -c
 job=$(adb shell dumpsys jobscheduler "$pkg" | grep -oE 'JOB androidx.work.systemjobscheduler:[^ ]+/[0-9]+' | head -1 | grep -oE '[0-9]+$')
 adb shell cmd jobscheduler run -f -n androidx.work.systemjobscheduler "$pkg" "$job"
-timeout 90 bash -c 'until adb logcat -d | grep -E "WM-WorkerWrapper.*Worker result SUCCESS"; do sleep 3; done' || {
+timeout 90 bash -c 'until adb logcat -d | grep -E "WM-WorkerWrapper.*Worker result SUCCESS.*fluttercommunity"; do sleep 3; done' || {
   adb logcat -d | grep -E "WM-|flutter|git_store" | tail -60
   exit 1
 }

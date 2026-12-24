@@ -31,7 +31,7 @@ void main() {
     expect(out, '''
 ## WHAT'S NEW
 
-- FASTER START ON WINDOWS IN `config.json`, SEE [THE FULL GUIDE](https://a.b/c) BY @dana (#142)
+- FASTER START ON Windows IN `config.json`, SEE [THE FULL GUIDE](https://a.b/c) BY @dana (#142)
   * [ ] BUMP CLI FROM 1.2.3 TO v2.0.0-rc.1
 FULL CHANGELOG: https://github.com/a/b/compare/v1...v2
 
@@ -44,6 +44,14 @@ run the thing
 ```
 > NESTED QUOTE''');
     expect(seen, everyElement(isNot(contains('http'))));
+  });
+
+  test('names stay as they are', () async {
+    Future<String> tr(String t) => translateMarkdown(t, (x) async => [for (final s in x) s.toUpperCase()], project: 'markor');
+    expect(await tr('Update Mermaid from 11.6.0 to 11.17.2, thanks to Dana'), 'UPDATE Mermaid FROM 11.6.0 TO 11.17.2, THANKS TO Dana');
+    expect(await tr('Markor: markor:// deep link scheme'), 'Markor: markor:// DEEP LINK SCHEME');
+    expect(await tr('ViewMode: Fix the search'), 'ViewMode: FIX THE SEARCH');
+    expect(await tr('Bug Fixes'), 'BUG FIXES');
   });
 
   test('a lost or misplaced placeholder does not lose or break anything', () async {

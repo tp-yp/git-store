@@ -295,7 +295,7 @@ class AppController extends ChangeNotifier {
       final source = cleanNotes(notes);
       final text = key.isNotEmpty
           ? await GeminiTranslator(service.client, key).translate(source)
-          : await translateMarkdown(source, translateOnDevice);
+          : await translateMarkdown(source, translateOnDevice, project: find(id)!.name);
       service.store.editRepo(id, (r) {
         r
           ..translatedFrom = notesFingerprint(notes)
