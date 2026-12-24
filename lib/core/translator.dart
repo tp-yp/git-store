@@ -24,6 +24,20 @@ String cleanNotes(String notes) => notes
     )
     .trim();
 
+/// Marks code as left to right, so that `--quiet` inside Hebrew does not turn
+/// into `quiet--`.
+String isolateCode(String markdown) {
+  var fenced = false;
+  return markdown.split('\n').map((line) {
+    if (RegExp(r'^\s*(```|~~~)').hasMatch(line)) {
+      fenced = !fenced;
+      return line;
+    }
+    if (fenced) return '\u2066$line\u2069';
+    return line.replaceAllMapped(RegExp(r'(?<!`)`[^`]+`(?!`)'), (m) => '\u2066${m[0]}\u2069');
+  }).join('\n');
+}
+
 /// Identifies the text a translation was made from.
 String notesFingerprint(String notes) => sha256.convert(utf8.encode(cleanNotes(notes))).toString().substring(0, 16);
 

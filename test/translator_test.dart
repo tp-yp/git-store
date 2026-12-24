@@ -57,6 +57,10 @@ run the thing
     }
   });
 
+  test('code stays left to right', () {
+    expect(isolateCode('אפשרות `--quiet`\n```\na -b\n```\nסוף'), 'אפשרות \u2066`--quiet`\u2069\n```\n\u2066a -b\u2069\n```\nסוף');
+  });
+
   test('knows which notes to offer', () {
     expect(needsTranslation(notes), isTrue);
     expect(needsTranslation('תיקון תצוגה ב-Windows 11 וייצוא לקובץ PDF'), isFalse);

@@ -26,7 +26,7 @@ class ReleaseNotes extends StatelessWidget {
     return Directionality(
       textDirection: rtl ? TextDirection.rtl : TextDirection.ltr,
       child: MarkdownBody(
-        data: text,
+        data: rtl ? isolateCode(text) : text,
         onTapLink: (_, href, _) {
           if (href == null) return;
           final uri = Uri.parse('$repoUrl/').resolve(href);
