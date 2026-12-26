@@ -1,5 +1,7 @@
 import 'dart:io';
 
+import 'package:apk_installer/apk_installer.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:http/http.dart' as http;
 import 'package:workmanager/workmanager.dart';
@@ -38,7 +40,7 @@ void backgroundMain() {
       for (final r in result.fresh) {
         await notifier.newRelease(r, s, downloaded: false);
       }
-      if (service.pendingAutoDownloads().isNotEmpty) await scheduleAutoDownload(settings);
+      if (service.pendingAutoDownloads().isNotEmpty || service.pendingAutoInstalls().isNotEmpty) await scheduleAutoDownload(settings);
       return true;
     } finally {
       client.close();
@@ -53,13 +55,41 @@ Future<bool> _downloadPending(UpdateService service, Notifier notifier, S s) asy
     try {
       await service.download(repo.id);
       final done = service.store.read().find(repo.id);
-      if (done != null) await notifier.newRelease(done, s, downloaded: true);
+      // An automatic installation comes below, and says how it ended.
+      if (done != null && !done.autoInstall) await notifier.newRelease(done, s, downloaded: true);
     } on GitHubException catch (e) {
       // Only a lost connection is worth an automatic retry by the system.
       if (e.kind == ErrorKind.offline) ok = false;
     }
   }
+  for (final repo in service.pendingAutoInstalls()) {
+    final installed = await _installSilently(service, repo);
+    await notifier.newRelease(repo, s, downloaded: true, installed: installed);
+  }
   return ok;
+}
+
+/// Only updates what is already installed: a new app always needs a person.
+Future<bool> _installSilently(UpdateService service, TrackedRepo repo) async {
+  final path = repo.downloadedPath!;
+  try {
+    final apk = await readApk(path);
+    // Written first: an update of this app itself ends the process.
+    service.store.editRepo(repo.id, (r) {
+      r
+        ..autoInstallTried = repo.downloadedKey
+        ..packageName = apk?.package
+        ..packageVersionCode = apk?.version;
+    });
+    if (apk == null) return false;
+    final have = await installedVersionOf(apk.package);
+    if (have == null || have >= apk.version) return false;
+    if (await installApk(path, silent: true) != InstallResult.installed) return false;
+    service.store.editRepo(repo.id, (r) => r.installedKey = repo.downloadedKey);
+    return true;
+  } on PlatformException {
+    return false;
+  }
 }
 
 /// Brings the system's schedule in line with the settings.

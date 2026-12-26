@@ -1,12 +1,14 @@
 import 'dart:ffi' show Abi;
 import 'dart:io';
 
+import 'package:apk_installer/apk_installer.dart';
 import 'package:flutter/services.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../core/asset_matcher.dart';
+import '../core/models.dart';
 import '../core/translator.dart';
 
 final bool isDesktop = Platform.isWindows || Platform.isLinux || Platform.isMacOS;
@@ -27,6 +29,12 @@ String get deviceArch {
   return 'x64';
 }
 
+/// The file most likely meant for this device, when there is a good one.
+ReleaseAsset? bestAsset(Release release) {
+  final best = sortForDevice(release.assets, deviceOs, deviceArch).firstOrNull;
+  return best != null && suitability(best.name, deviceOs, deviceArch) > 0 ? best : null;
+}
+
 /// Where the app keeps its state and puts downloads.
 Future<({Directory state, Directory downloads})> appFolders() async {
   final override = Platform.environment['GITSTORE_HOME'];
@@ -42,7 +50,19 @@ Future<({Directory state, Directory downloads})> appFolders() async {
   return (state: state, downloads: Directory(p.join(d.path, 'GitStore')));
 }
 
-enum OpenResult { opened, needsPermission, failed }
+enum OpenResult {
+  opened,
+
+  /// Android reports how it ended. A computer only knows that it opened.
+  installed,
+  needsPermission,
+
+  /// Android does not install an older version over a newer one.
+  olderThanInstalled,
+  conflict,
+  cancelled,
+  failed,
+}
 
 const _channel = MethodChannel('git_store/device');
 
@@ -51,12 +71,17 @@ const _channel = MethodChannel('git_store/device');
 Future<OpenResult> openDownloaded(String path) async {
   try {
     if (Platform.isAndroid) {
+      if (extensionOf(path) == '.apk') {
+        return switch (await installApk(path)) {
+          InstallResult.installed => OpenResult.installed,
+          InstallResult.permission => OpenResult.needsPermission,
+          InstallResult.conflict => OpenResult.conflict,
+          InstallResult.cancelled => OpenResult.cancelled,
+          InstallResult.user || InstallResult.failed => OpenResult.failed,
+        };
+      }
       final r = await _channel.invokeMethod<String>('open', {'path': path});
-      return switch (r) {
-        'opened' => OpenResult.opened,
-        'permission' => OpenResult.needsPermission,
-        _ => OpenResult.failed,
-      };
+      return r == 'opened' ? OpenResult.opened : OpenResult.failed;
     }
     if (Platform.isLinux && extensionOf(path) == '.appimage') {
       final chmod = await Process.run('chmod', ['u+x', path]);
@@ -89,21 +114,6 @@ Future<List<String>> translateOnDevice(List<String> texts) async {
     throw TranslateException(e.code == 'model' ? TranslateError.offline : TranslateError.failed);
   }
 }
-
-/// Android only. Package and version inside an APK file.
-Future<({String package, int version})?> readApk(String path) async {
-  if (!Platform.isAndroid || extensionOf(path) != '.apk') return null;
-  try {
-    final m = await _channel.invokeMapMethod<String, dynamic>('apkInfo', {'path': path});
-    return m == null ? null : (package: m['package'] as String, version: m['version'] as int);
-  } on PlatformException {
-    return null;
-  }
-}
-
-/// Android only. The version installed now, or null when it is not installed.
-Future<int?> installedVersionOf(String package) =>
-    _channel.invokeMethod<int>('installedVersion', {'package': package});
 
 /// Android only. Whether the system lets the app work without battery limits.
 /// Without that it may put off the background check for a day or more.

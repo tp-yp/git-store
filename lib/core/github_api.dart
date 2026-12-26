@@ -17,11 +17,26 @@ class GitHubException implements Exception {
 }
 
 class RepoInfo {
-  const RepoInfo(this.owner, this.name, this.description, this.avatarUrl);
+  const RepoInfo(this.owner, this.name, this.description, this.avatarUrl, [this.stars = 0]);
+
+  factory RepoInfo.fromApi(Map<String, dynamic> j) {
+    final o = (j['owner'] as Map).cast<String, dynamic>();
+    return RepoInfo(
+      o['login'] as String,
+      j['name'] as String,
+      (j['description'] as String?) ?? '',
+      (o['avatar_url'] as String?) ?? '',
+      (j['stargazers_count'] as int?) ?? 0,
+    );
+  }
+
   final String owner;
   final String name;
   final String description;
   final String avatarUrl;
+  final int stars;
+
+  String get id => '$owner/$name'.toLowerCase();
 }
 
 class GitHubApi {
@@ -80,15 +95,39 @@ class GitHubApi {
   }
 
   /// Also resolves renamed repositories to their current name.
-  Future<RepoInfo> repo(String owner, String name) async {
-    final j = (await _get('/repos/$owner/$name') as Map).cast<String, dynamic>();
-    final o = (j['owner'] as Map).cast<String, dynamic>();
-    return RepoInfo(
-      o['login'] as String,
-      j['name'] as String,
-      (j['description'] as String?) ?? '',
-      (o['avatar_url'] as String?) ?? '',
-    );
+  Future<RepoInfo> repo(String owner, String name) async =>
+      RepoInfo.fromApi((await _get('/repos/$owner/$name') as Map).cast<String, dynamic>());
+
+  Future<List<RepoInfo>> search(String text) async {
+    final j = await _get('/search/repositories?per_page=30&q=${Uri.encodeQueryComponent(text)}') as Map;
+    return _repos(j['items'] as List);
+  }
+
+  /// Repositories starred by [user], or by the owner of the token when empty.
+  /// GitHub lists 100 at a time; [most] keeps this from using up the quota.
+  Future<List<RepoInfo>> starred(String user, {int most = 1000}) async {
+    final base = user.isEmpty ? '/user/starred' : '/users/${Uri.encodeComponent(user)}/starred';
+    final all = <RepoInfo>[];
+    for (var page = 1; all.length < most; page++) {
+      final list = await _get('$base?per_page=100&page=$page') as List;
+      all.addAll(_repos(list));
+      if (list.length < 100) break;
+    }
+    return all;
+  }
+
+  static List<RepoInfo> _repos(List list) => [
+    for (final j in list) RepoInfo.fromApi((j as Map).cast<String, dynamic>()),
+  ];
+
+  /// Newest first, as GitHub orders them.
+  Future<List<Release>> releases(String owner, String name, {bool includePrerelease = false}) async {
+    final list = await _get('/repos/$owner/$name/releases?per_page=50') as List;
+    return [
+      for (final j in list)
+        if ((j as Map)['draft'] != true && (includePrerelease || j['prerelease'] != true))
+          Release.fromApi(j.cast<String, dynamic>()),
+    ];
   }
 
   Future<Release> latestRelease(String owner, String name, {bool includePrerelease = false}) async {

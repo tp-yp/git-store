@@ -154,6 +154,9 @@ class TrackedRepo {
     this.translatedFrom,
     this.translatedText,
     this.translatedBy,
+    this.autoInstall = false,
+    this.skippedKey,
+    this.autoInstallTried,
   });
 
   final String owner;
@@ -170,6 +173,9 @@ class TrackedRepo {
   bool autoDownload;
   bool notify;
 
+  /// Android: updates are installed without asking, where the system allows it.
+  bool autoInstall;
+
   Release? latest;
   DateTime? lastChecked;
 
@@ -180,6 +186,13 @@ class TrackedRepo {
   String? downloadedKey;
   String? downloadedPath;
   String? installedKey;
+
+  /// The version that was the newest when the user chose to go back to an older
+  /// one. It is not downloaded again on its own; the next release is.
+  String? skippedKey;
+
+  /// The version whose automatic installation was already tried.
+  String? autoInstallTried;
 
   /// Android only: read from the downloaded APK.
   String? packageName;
@@ -219,6 +232,9 @@ class TrackedRepo {
     translatedFrom: j['translatedFrom'] as String?,
     translatedText: j['translatedText'] as String?,
     translatedBy: j['translatedBy'] as String?,
+    autoInstall: (j['autoInstall'] as bool?) ?? false,
+    skippedKey: j['skippedKey'] as String?,
+    autoInstallTried: j['autoInstallTried'] as String?,
   );
 
   Map<String, dynamic> toJson() => {
@@ -243,6 +259,9 @@ class TrackedRepo {
     'translatedFrom': translatedFrom,
     'translatedText': translatedText,
     'translatedBy': translatedBy,
+    'autoInstall': autoInstall,
+    'skippedKey': skippedKey,
+    'autoInstallTried': autoInstallTried,
   };
 }
 

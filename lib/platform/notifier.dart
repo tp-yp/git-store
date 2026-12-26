@@ -49,14 +49,14 @@ class Notifier {
         ?.requestNotificationsPermission();
   }
 
-  Future<void> newRelease(TrackedRepo repo, S s, {required bool downloaded}) async {
+  Future<void> newRelease(TrackedRepo repo, S s, {required bool downloaded, bool installed = false}) async {
     if (!_ready || !repo.notify || repo.latest == null) return;
     try {
       await _plugin.show(
         // Same number for the same repository, so "downloaded" replaces "available".
         id: _stableId(repo.id),
-        title: s.notifyTitle(repo.name),
-        body: s.notifyBody(repo.latest!.tag, downloaded),
+        title: installed ? s.notifyUpdated(repo.name) : s.notifyTitle(repo.name),
+        body: installed ? s.installedVersion(repo.latest!.tag) : s.notifyBody(repo.latest!.tag, downloaded),
         payload: repo.id,
         notificationDetails: NotificationDetails(
           android: AndroidNotificationDetails(

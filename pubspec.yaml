@@ -18,7 +18,7 @@ publish_to: 'none' # Remove this line if you wish to publish to pub.dev
 # of the product and file versions while build-number is used as the build suffix.
 # The number after + must keep growing. It starts high because the 1.0.0 files
 # were numbered up to 4001 by architecture.
-version: 1.2.0+5001
+version: 1.3.0+5002
 
 environment:
   sdk: ^3.14.4
@@ -53,6 +53,9 @@ dependencies:
   flutter_localizations:
     sdk: flutter
   dbus: ^0.8.1
+  file_picker: ^13.6.3
+  apk_installer:
+    path: packages/apk_installer
 
 dev_dependencies:
   flutter_test:

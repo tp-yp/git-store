@@ -137,8 +137,25 @@ Future<void> openRepoFile(BuildContext context, AppController controller, String
   final messenger = ScaffoldMessenger.of(context);
   final result = await controller.install(id);
   switch (result) {
-    case OpenResult.opened:
+    case OpenResult.opened || OpenResult.installed:
       break;
+    case OpenResult.cancelled:
+      messenger.showSnackBar(SnackBar(content: Text(s.cancelledInstall)));
+    case OpenResult.olderThanInstalled || OpenResult.conflict:
+      if (!context.mounted) return;
+      final older = result == OpenResult.olderThanInstalled;
+      final remove = await showDialog<bool>(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: Text(older ? s.olderTitle : s.conflictTitle),
+          content: Text(older ? s.olderBody : s.conflictBody),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(context, false), child: Text(s.cancel)),
+            FilledButton(onPressed: () => Navigator.pop(context, true), child: Text(s.removeApp)),
+          ],
+        ),
+      );
+      if (remove ?? false) await controller.removeInstalled(id);
     case OpenResult.needsPermission:
       messenger.showSnackBar(SnackBar(content: Text(s.allowInstall)));
     case OpenResult.failed:

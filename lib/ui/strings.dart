@@ -22,10 +22,9 @@ class S {
     'מדביקים קישור למאגר בגיטהאב, בוחרים את הקובץ שמתאים למכשיר, ומכאן והלאה כל שחרור חדש יופיע כאן.',
     'Paste a GitHub repository link and pick the file that fits your device. Every new release will show up here.',
   );
-  String get linkLabel => _('קישור למאגר', 'Repository link');
-  String get linkInvalid => _('זה לא נראה כמו קישור למאגר בגיטהאב', 'That does not look like a GitHub repository link');
+  String get linkLabel => _('קישור למאגר, או מילים לחיפוש', 'Repository link, or words to search');
   String get alreadyAdded => _('המאגר הזה כבר ברשימה', 'This repository is already on your list');
-  String get find => _('חיפוש שחרורים', 'Find releases');
+  String get find => _('חיפוש', 'Search');
   String get paste => _('הדבקה', 'Paste');
   String get chooseFile => _('בחירת קובץ', 'Choose a file');
   String get chooseFileHint => _(
@@ -154,11 +153,71 @@ class S {
   String get trayQuit => _('יציאה', 'Quit');
 
   String notifyTitle(String name) => _('שחרור חדש: $name', 'New release: $name');
+  String notifyUpdated(String name) => _('עדכון הותקן: $name', 'Update installed: $name');
   String notifyBody(String tag, bool downloaded) =>
       downloaded ? _('$tag ירד ומוכן להתקנה', '$tag is downloaded and ready to install') : _('$tag זמין להורדה', '$tag is available');
   String notifyMany(int n) => _('$n שחרורים חדשים', '$n new releases');
 
   String get allowInstall => _('צריך לאשר ל-GitStore להתקין אפליקציות, ואז לחזור וללחוץ שוב על התקנה.', 'Allow GitStore to install apps, then come back and tap Install again.');
+  String get cancelledInstall => _('ההתקנה בוטלה', 'Installation cancelled');
+  String get conflictTitle => _('אי אפשר לעדכן את האפליקציה המותקנת', 'The installed app cannot be updated');
+  String get conflictBody => _(
+    'היא נחתמה במפתח אחר, כנראה כי הגיעה ממקור אחר. כדי להתקין את הקובץ הזה צריך להסיר אותה קודם, והנתונים שלה במכשיר יימחקו.',
+    'It is signed with a different key, probably because it came from another source. To install this file, remove it first. Its data on this device will be deleted.',
+  );
+  String get olderTitle => _('מותקנת גרסה חדשה יותר', 'A newer version is installed');
+  String get olderBody => _(
+    'אנדרואיד לא מתקין גרסה ישנה מעל חדשה. צריך להסיר את האפליקציה קודם, והנתונים שלה במכשיר יימחקו. אחרי ההסרה לוחצים שוב על התקנה.',
+    'Android does not install an older version over a newer one. Remove the app first. Its data on this device will be deleted. Then tap Install again.',
+  );
+  String get removeApp => _('הסרת האפליקציה', 'Remove the app');
+  String get close => _('סגירה', 'Close');
+  String get allReleases => _('כל הגרסאות', 'All releases');
+  String get allReleasesHelp => _(
+    'אפשר להוריד כאן גם גרסה קודמת. אחרי חזרה לגרסה קודמת, הגרסה הנוכחית לא תרד שוב לבד, אבל השחרור הבא כן.',
+    'You can download an earlier version here. After going back, the current version will not download on its own again, but the next release will.',
+  );
+  String get installedNow => _('מותקנת', 'Installed');
+  String get noFileHere => _('אין קובץ מתאים', 'No matching file');
+  String get showNotes => _('הצגת ההערות', 'Show notes');
+  String get hideNotes => _('הסתרת ההערות', 'Hide notes');
+  String changedSince(String tag, int n) => _('מה השתנה מאז \u2066$tag\u2069 ($n גרסאות)', 'Changes since $tag ($n releases)');
+  String get autoInstall => _('התקנה אוטומטית', 'Install automatically');
+  String get autoInstallSub => _(
+    'עדכונים יותקנו בלי לשאול. את ההתקנה הראשונה דרך GitStore תמיד מאשרים, ובחלק מהאפליקציות אנדרואיד ימשיך לבקש אישור.',
+    'Updates install without asking. The first installation through GitStore always needs your approval, and for some apps Android keeps asking.',
+  );
+  String get backup => _('גיבוי רשימת המאגרים', 'Back up the list');
+  String get backupHelp => _(
+    'הקובץ כולל את המאגרים והבחירות לכל אחד, ואפשר לטעון אותו גם במכשיר אחר. אסימון הגישה והמפתח לא נשמרים בו.',
+    'The file holds the repositories and your choices for each, and can be loaded on another device too. The access token and the key are not included.',
+  );
+  String get backupSave => _('שמירה לקובץ', 'Save to a file');
+  String get backupLoad => _('טעינה מקובץ', 'Load from a file');
+  String get backupSaved => _('הרשימה נשמרה', 'The list was saved');
+  String get backupSaveFailed => _('לא הצלחתי לשמור את הקובץ', 'Could not save the file');
+  String get backupBad => _('זה לא קובץ רשימה של GitStore', 'That is not a GitStore list file');
+  String get starred => _('ייבוא מהכוכבים בגיטהאב', 'Import GitHub stars');
+  String get gitHubUser => _('שם משתמש בגיטהאב', 'GitHub user name');
+  String get userNotFound => _('המשתמש לא נמצא בגיטהאב', 'No such GitHub user');
+  String get show => _('הצגה', 'Show');
+  String get filter => _('סינון הרשימה', 'Filter the list');
+  String get noStarred => _('אין כאן מאגרים שעוד לא ברשימה', 'Nothing here that is not on your list yet');
+  String addCount(int n) => n == 1 ? _('הוספת מאגר אחד', 'Add 1 repository') : _('הוספת $n מאגרים', 'Add $n repositories');
+  String addingOf(int i, int n) => _('מוסיף $i מתוך $n…', 'Adding $i of $n…');
+  String addedCount(int n) => switch (n) {
+    0 => _('לא נוספו מאגרים', 'Nothing was added'),
+    1 => _('נוסף מאגר אחד', '1 repository added'),
+    _ => _('נוספו $n מאגרים', '$n repositories added'),
+  };
+  String get checkFiles => _(
+    'לכל מאגר נבחר הקובץ שנראה מתאים למכשיר הזה. כדאי לעבור על הבחירות לפני ההורדה.',
+    'Each repository got the file that seems to fit this device. Look over the choices before downloading.',
+  );
+  String withoutReleases(List<String> names) =>
+      _('אין שחרורים, ולכן לא נוספו: ${names.join(', ')}', 'No releases, so not added: ${names.join(', ')}');
+  String leftOut(int n) => _('$n מאגרים לא נבדקו ולא נוספו.', '$n repositories were not checked or added.');
+  String get noResults => _('לא נמצאו מאגרים', 'No repositories found');
   String get openFailed => _('לא הצלחתי לפתוח את הקובץ', 'Could not open the file');
 
   String lastChecked(DateTime? t) {

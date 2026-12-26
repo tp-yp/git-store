@@ -7,6 +7,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../app_controller.dart';
 import '../core/models.dart';
 import '../core/translator.dart';
+import '../core/update_service.dart';
 import 'release_notes.dart';
 import 'strings.dart';
 import 'widgets.dart';
@@ -29,7 +30,7 @@ class _NotesSectionState extends State<NotesSection> {
   String? _tried;
 
   AppController get _ctl => widget.controller;
-  String get _notes => widget.repo.latest!.notes;
+  String get _notes => _ctl.notesFor(widget.repo);
   bool get _offered => _ctl.strings.he && needsTranslation(_notes);
 
   @override
@@ -45,6 +46,11 @@ class _NotesSectionState extends State<NotesSection> {
   }
 
   void _auto() {
+    if (_ctl.wantsHistory(widget.repo)) {
+      // Translating waits for it, so that it is done once and for everything.
+      scheduleMicrotask(() => _ctl.loadHistory(widget.repo.id));
+      return;
+    }
     if (!_ctl.settings.autoTranslate || !_ctl.canTranslate || !_offered) return;
     final key = '${widget.repo.id} ${notesFingerprint(_notes)}';
     if (_tried == key || _ctl.translationOf(widget.repo) != null) return;
@@ -81,6 +87,8 @@ class _NotesSectionState extends State<NotesSection> {
     final s = S.of(context);
     final muted = TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant, height: 1.4);
     final release = widget.repo.latest!;
+    final skipped = _ctl.skippedReleases(widget.repo);
+    final notes = _notes;
     final translated = _offered ? _ctl.translationOf(widget.repo) : null;
     final showing = translated != null && !_original;
     final busy = _ctl.translating.contains(widget.repo.id);
@@ -93,7 +101,10 @@ class _NotesSectionState extends State<NotesSection> {
           crossAxisAlignment: WrapCrossAlignment.center,
           spacing: 16,
           children: [
-            Text(s.notes, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w600)),
+            Text(
+              skipped.isEmpty ? s.notes : s.changedSince(currentTag(widget.repo)!, skipped.length),
+              style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w600),
+            ),
             if (busy)
               Row(
                 mainAxisSize: MainAxisSize.min,
@@ -116,17 +127,17 @@ class _NotesSectionState extends State<NotesSection> {
               ),
           ],
         ),
-        if (release.title != release.tag) ...[const SizedBox(height: 4), Ltr(release.title, maxLines: 3, style: muted)],
+        if (skipped.isEmpty && release.title != release.tag) ...[const SizedBox(height: 4), Ltr(release.title, maxLines: 3, style: muted)],
         const SizedBox(height: 12),
         if (error != null && !busy && translated == null) ...[
           ErrorNote(s.translateError(error), onRetry: _translate),
           const SizedBox(height: 12),
         ],
-        if (cleanNotes(release.notes).isEmpty)
+        if (cleanNotes(notes).isEmpty)
           Text(s.noNotes, style: muted)
         else
           ReleaseNotes(
-            notes: showing ? translated : release.notes,
+            notes: showing ? translated : notes,
             repoUrl: widget.repo.url,
             rtl: showing ? true : null,
           ),

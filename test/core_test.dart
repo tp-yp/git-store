@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:crypto/crypto.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:git_store/core/asset_matcher.dart';
+import 'package:git_store/core/backup.dart';
 import 'package:git_store/core/downloader.dart';
 import 'package:git_store/core/github_api.dart';
 import 'package:git_store/core/models.dart';
@@ -172,11 +173,81 @@ void main() {
       expect(await kind((q) async => throw const SocketException('x')), ErrorKind.offline);
     });
 
+    test('going back to an older version holds only the version left behind', () async {
+      var tag = '1.2';
+      final s = service((r) async => r.url.host == 'dl.test' ? http.Response.bytes(body, 200) : json(api(tag)));
+      track(s.store);
+      s.store.editRepo('o/r', (r) => r.autoInstall = true);
+      await s.checkAll();
+      await s.download('o/r');
+      expect(s.pendingAutoInstalls(), hasLength(1));
+      s.store.editRepo('o/r', (r) => r.autoInstallTried = r.downloadedKey);
+      expect(s.pendingAutoInstalls(), isEmpty);
+
+      final old = Release.fromApi(api('1.1'));
+      final file = await s.download('o/r', version: old);
+      expect(file!.path, contains('App-1.1-x64.exe'));
+      final r = s.store.read().find('o/r')!;
+      expect(tagOfKey(r.downloadedKey!), '1.1');
+      expect(statusOf(r), RepoStatus.updateAvailable);
+      expect(s.pendingAutoDownloads(), isEmpty);
+      expect(s.pendingAutoInstalls(), isEmpty);
+
+      tag = '1.3';
+      await s.checkAll();
+      expect(s.pendingAutoDownloads(), hasLength(1));
+      await s.download('o/r');
+      expect(s.store.read().find('o/r')!.skippedKey, isNull);
+    });
+
+    test('starred repositories come from every page', () async {
+      final s = service((r) async {
+        final page = int.parse(r.url.queryParameters['page']!);
+        expect(r.url.path, '/users/dana/starred');
+        return json([
+          for (var i = 0; i < (page < 3 ? 100 : 5); i++)
+            {'name': 'r$page-$i', 'owner': {'login': 'o'}, 'stargazers_count': 3},
+        ]);
+      });
+      expect(await s.api.starred('dana'), hasLength(205));
+    });
+
     test('an unreadable state file is kept aside', () {
       File('${dir.path}/store.json').writeAsStringSync('{oops');
       expect(Store(dir).read().repos, isEmpty);
       expect(dir.listSync().single.path, contains('broken'));
     });
+  });
+
+  test('releases since the installed version', () {
+    final history = [for (final t in ['4', '3', '2', '1']) rel(t, ['a.exe'])];
+    List<String> since(String? installed, {String? downloaded}) => [
+      for (final r in releasesSince(
+        TrackedRepo(owner: 'o', name: 'r', latest: history.first, installedKey: installed, downloadedKey: downloaded),
+        history,
+      ))
+        r.tag,
+    ];
+    expect(since('1@t'), ['4', '3', '2']);
+    expect(since('3@t'), isEmpty);
+    expect(since('4@t'), isEmpty);
+    expect(since('0@t'), isEmpty);
+    expect(since(null), isEmpty);
+    expect(since(null, downloaded: '2@t'), ['4', '3']);
+    expect(since(null, downloaded: '4@t'), isEmpty);
+  });
+
+  test('a saved list loads again, without what belongs to the device', () {
+    final text = encodeBackup([
+      TrackedRepo(owner: 'O', name: 'R', chosenAsset: 'a-1.exe', chosenTag: '1', autoDownload: true, notify: false, installedKey: '1@t', downloadedPath: 'C:/x'),
+    ]);
+    expect(text, isNot(contains('C:/x')));
+    final r = decodeBackup(text).single;
+    expect((r.fullName, r.chosenAsset, r.chosenTag, r.autoDownload, r.autoInstall, r.notify, r.installedKey), ('O/R', 'a-1.exe', '1', true, false, false, null));
+    for (final bad in ['', '[]', '{}', '{"app":"GitStore"}', '{"app":"GitStore","repos":[{"repo":1}]}']) {
+      expect(() => decodeBackup(bad), throwsFormatException);
+    }
+    expect(decodeBackup('{"app":"GitStore","repos":[{"repo":"../../etc"}]}'), isEmpty);
   });
 
   test('file names cannot escape the folder', () {

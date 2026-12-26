@@ -1,3 +1,6 @@
+import 'dart:convert';
+
+import 'package:file_picker/file_picker.dart';
 import 'package:intl/intl.dart' as intl;
 import 'package:material_ui/material_ui.dart';
 import 'package:package_info_plus/package_info_plus.dart';
@@ -5,6 +8,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../app_controller.dart';
 import '../platform/device.dart';
+import 'starred_screen.dart';
 import 'strings.dart';
 
 class SettingsScreen extends StatefulWidget {
@@ -18,6 +22,7 @@ class SettingsScreen extends StatefulWidget {
 class _SettingsScreenState extends State<SettingsScreen> {
   late final _token = TextEditingController(text: widget.controller.settings.token);
   late final _gemini = TextEditingController(text: widget.controller.settings.geminiKey);
+  bool _loading = false;
   final _version = PackageInfo.fromPlatform();
 
   @override
@@ -25,6 +30,41 @@ class _SettingsScreenState extends State<SettingsScreen> {
     _token.dispose();
     _gemini.dispose();
     super.dispose();
+  }
+
+  void _say(String text) {
+    if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
+  }
+
+  Future<void> _saveBackup() async {
+    final s = S.of(context);
+    try {
+      final saved = await FilePicker.saveFile(
+        fileName: 'gitstore-list.json',
+        bytes: utf8.encode(widget.controller.exportBackup()),
+        mimeType: 'application/json',
+      );
+      if (saved != null) _say(s.backupSaved);
+    } catch (_) {
+      _say(s.backupSaveFailed);
+    }
+  }
+
+  Future<void> _loadBackup() async {
+    final s = S.of(context);
+    final file = await FilePicker.pickFile();
+    if (file == null || !mounted) return;
+    setState(() => _loading = true);
+    try {
+      final report = await widget.controller.importBackup(utf8.decode(await file.readAsBytes()));
+      if (mounted) await showAddReport(context, s, report);
+    } on FormatException {
+      _say(s.backupBad);
+    } catch (_) {
+      _say(s.openFailed);
+    } finally {
+      if (mounted) setState(() => _loading = false);
+    }
   }
 
   void _saveKeys() {
@@ -197,6 +237,27 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       ),
                     ),
                   ],
+                  const Divider(height: 36),
+                  Text(s.backup, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w600)),
+                  const SizedBox(height: 8),
+                  Text(s.backupHelp, style: muted),
+                  const SizedBox(height: 14),
+                  Wrap(
+                    spacing: 12,
+                    runSpacing: 8,
+                    children: [
+                      FilledButton.tonal(
+                        onPressed: ctl.repos.isEmpty || _loading ? null : _saveBackup,
+                        child: Text(s.backupSave),
+                      ),
+                      FilledButton.tonal(
+                        onPressed: _loading ? null : _loadBackup,
+                        child: _loading
+                            ? const SizedBox.square(dimension: 20, child: CircularProgressIndicator(strokeWidth: 2.5))
+                            : Text(s.backupLoad),
+                      ),
+                    ],
+                  ),
                   const SizedBox(height: 28),
                   FutureBuilder(
                     future: _version,

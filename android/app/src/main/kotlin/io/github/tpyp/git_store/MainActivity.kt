@@ -3,10 +3,7 @@ package io.github.tpyp.git_store
 import android.annotation.SuppressLint
 import android.content.ActivityNotFoundException
 import android.content.Intent
-import android.content.pm.PackageInfo
-import android.content.pm.PackageManager
 import android.net.Uri
-import android.os.Build
 import android.os.PowerManager
 import android.provider.Settings
 import android.util.Log
@@ -28,17 +25,6 @@ class MainActivity : FlutterActivity() {
             .setMethodCallHandler { call, result ->
                 when (call.method) {
                     "open" -> result.success(open(File(call.argument<String>("path")!!)))
-                    "apkInfo" -> {
-                        val info = packageManager.getPackageArchiveInfo(call.argument<String>("path")!!, 0)
-                        result.success(info?.let { mapOf("package" to it.packageName, "version" to code(it)) })
-                    }
-                    "installedVersion" -> result.success(
-                        try {
-                            code(packageManager.getPackageInfo(call.argument<String>("package")!!, 0))
-                        } catch (_: PackageManager.NameNotFoundException) {
-                            null
-                        },
-                    )
                     "batteryUnrestricted" -> result.success(
                         getSystemService(PowerManager::class.java).isIgnoringBatteryOptimizations(packageName),
                     )
@@ -91,20 +77,9 @@ class MainActivity : FlutterActivity() {
         }
     }
 
-    private fun code(info: PackageInfo): Long =
-        if (Build.VERSION.SDK_INT >= 28) info.longVersionCode else @Suppress("DEPRECATION") info.versionCode.toLong()
-
     private fun open(file: File): String {
-        val isApk = file.extension.equals("apk", ignoreCase = true)
-        if (isApk && Build.VERSION.SDK_INT >= 26 && !packageManager.canRequestPackageInstalls()) {
-            startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, ownUri()))
-            return "permission"
-        }
-        val type = if (isApk) {
-            "application/vnd.android.package-archive"
-        } else {
+        val type =
             MimeTypeMap.getSingleton().getMimeTypeFromExtension(file.extension.lowercase()) ?: "application/octet-stream"
-        }
         return try {
             val uri = FileProvider.getUriForFile(this, "$packageName.files", file)
             startActivity(

@@ -1,9 +1,12 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:apk_installer/apk_installer.dart';
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 
+import 'core/asset_matcher.dart';
+import 'core/backup.dart';
 import 'core/downloader.dart';
 import 'core/github_api.dart';
 import 'core/models.dart';
@@ -17,10 +20,23 @@ import 'platform/notifier.dart';
 import 'ui/strings.dart';
 
 class DownloadProgress {
+  DownloadProgress(this.tag);
+
+  final String? tag;
   int received = 0;
   int total = 0;
   final cancel = CancelToken();
   double? get fraction => total > 0 ? received / total : null;
+}
+
+/// What came of adding several repositories at once.
+class AddReport {
+  int added = 0;
+  final List<String> withoutReleases = [];
+
+  /// Why it stopped early, if it did, and how many were left out because of it.
+  GitHubException? error;
+  int left = 0;
 }
 
 class AppController extends ChangeNotifier {
@@ -41,6 +57,14 @@ class AppController extends ChangeNotifier {
   final Map<String, DownloadProgress> downloads = {};
   final Map<String, String> downloadErrors = {};
   final Set<String> translating = {};
+
+  /// Releases of a repository, newest first, once they were asked for.
+  final Map<String, List<Release>> histories = {};
+  final Map<String, GitHubException> historyErrors = {};
+  final Set<String> _loadingHistory = {};
+
+  /// Android 12 and later can update apps without asking.
+  bool silentUpdates = false;
   final Map<String, TranslateError> translateErrors = {};
 
   AppSettings get settings => _data.settings;
@@ -62,6 +86,7 @@ class AppController extends ChangeNotifier {
     _reload();
     _applySchedule();
     if (Platform.isAndroid) {
+      silentUpdates = await canUpdateSilently();
       // The background worker changes the same file while the app is open.
       _watchTimer = Timer.periodic(const Duration(seconds: 4), (_) {
         if (service.store.modified != _seenModified) _reload();
@@ -125,7 +150,7 @@ class AppController extends ChangeNotifier {
 
   void _startAutoDownloads({bool announce = false}) {
     final pending = service.pendingAutoDownloads();
-    if (pending.isEmpty) return;
+    if (pending.isEmpty && !(Platform.isAndroid && service.pendingAutoInstalls().isNotEmpty)) return;
     if (Platform.isAndroid) {
       // The system worker honours the Wi-Fi setting and survives leaving the app.
       unawaited(scheduleAutoDownload(settings));
@@ -140,15 +165,17 @@ class AppController extends ChangeNotifier {
     }());
   }
 
-  Future<bool> download(String id) async {
+  /// Downloads the newest release, or an earlier [version].
+  Future<bool> download(String id, {Release? version}) async {
     if (downloads.containsKey(id)) return false;
-    final progress = downloads[id] = DownloadProgress();
+    final progress = downloads[id] = DownloadProgress((version ?? find(id)?.latest)?.tag);
     downloadErrors.remove(id);
     notifyListeners();
     var lastTick = DateTime.now();
     try {
       final file = await service.download(
         id,
+        version: version,
         cancel: progress.cancel,
         onProgress: (received, total) {
           progress
@@ -178,22 +205,29 @@ class AppController extends ChangeNotifier {
   Future<OpenResult> install(String id) async {
     final path = find(id)?.downloadedPath;
     if (path == null) return OpenResult.failed;
-    final apk = await readApk(path);
+    final apk = Platform.isAndroid ? await readApk(path) : null;
     if (apk != null) {
       service.store.editRepo(id, (r) {
         r
           ..packageName = apk.package
           ..packageVersionCode = apk.version;
       });
+      final have = await installedVersionOf(apk.package);
+      if (have != null && have > apk.version) return OpenResult.olderThanInstalled;
     }
     final result = await openDownloaded(path);
     // Android reports the truth later (syncInstalled). A computer does not
     // tell, so opening the installer counts, and the menu can undo it.
-    if (result == OpenResult.opened && apk == null) {
+    if (result == OpenResult.installed || (result == OpenResult.opened && apk == null)) {
       service.store.editRepo(id, (r) => r.installedKey = r.downloadedKey);
     }
     _reload();
     return result;
+  }
+
+  Future<void> removeInstalled(String id) async {
+    final package = find(id)?.packageName;
+    if (package != null) await uninstall(package);
   }
 
   /// Android: compares each downloaded APK with what is really installed.
@@ -206,7 +240,7 @@ class AppController extends ChangeNotifier {
       service.store.editRepo(r.id, (x) {
         if (installed == null) {
           x.installedKey = null;
-        } else if (installed >= wanted) {
+        } else if (installed == wanted || (installed > wanted && tagOfKey(key) == x.latest?.tag)) {
           x.installedKey = key;
         }
       });
@@ -255,9 +289,127 @@ class AppController extends ChangeNotifier {
   }
 
   void setAutoDownload(String id, bool on) {
-    _editRepo(id, (r) => r.autoDownload = on);
+    _editRepo(id, (r) {
+      r.autoDownload = on;
+      if (on) r.skippedKey = null;
+      if (!on) r.autoInstall = false;
+    });
     if (on) _startAutoDownloads();
   }
+
+  /// Android: also turns on what it depends on.
+  Future<void> setAutoInstall(String id, bool on) async {
+    _editRepo(id, (r) {
+      r.autoInstall = on;
+      if (!on) return;
+      r
+        ..autoDownload = true
+        ..skippedKey = null
+        ..autoInstallTried = null;
+    });
+    if (!on) return;
+    _startAutoDownloads();
+    if (!await installingAllowed()) await askInstallingAllowed();
+  }
+
+  /// Whether the notes of skipped releases are still to be fetched.
+  bool wantsHistory(TrackedRepo r) =>
+      const {RepoStatus.updateAvailable, RepoStatus.downloaded}.contains(statusOf(r)) &&
+      currentTag(r) != null &&
+      currentTag(r) != r.latest!.tag &&
+      !historyErrors.containsKey(r.id) &&
+      !(histories[r.id]?.any((x) => x.tag == r.latest!.tag) ?? false);
+
+  Future<void> loadHistory(String id) async {
+    final r = find(id);
+    if (r == null || !_loadingHistory.add(id)) return;
+    historyErrors.remove(id);
+    try {
+      histories[id] = await service.api.releases(r.owner, r.name, includePrerelease: r.includePrerelease);
+    } on GitHubException catch (e) {
+      historyErrors[id] = e;
+    } catch (_) {
+      historyErrors[id] = GitHubException(ErrorKind.server);
+    } finally {
+      _loadingHistory.remove(id);
+      notifyListeners();
+    }
+  }
+
+  List<Release> skippedReleases(TrackedRepo r) => releasesSince(r, histories[r.id] ?? const []);
+
+  /// The notes to show: of the newest release, or of all since the user's own.
+  String notesFor(TrackedRepo r) {
+    final skipped = skippedReleases(r);
+    if (skipped.isEmpty) return r.latest?.notes ?? '';
+    return [
+      for (final x in skipped)
+        if (cleanNotes(x.notes).isNotEmpty) '## ${x.tag}\n\n${cleanNotes(x.notes)}',
+    ].join('\n\n---\n\n');
+  }
+
+  /// Adds repositories with the file that fits this device. Those that are on
+  /// the list stay as they are. [keepAll] is for a backup: everything in it is
+  /// added, even when GitHub cannot be asked right now.
+  Future<AddReport> addMany(List<TrackedRepo> wanted, {bool keepAll = false, void Function(int done)? onProgress}) async {
+    final report = AddReport();
+    final gh = service.api;
+    final fresh = [
+      for (final r in wanted)
+        if (find(r.id) == null) r,
+    ];
+    for (final (i, r) in fresh.indexed) {
+      onProgress?.call(i);
+      if (report.error == null) {
+        try {
+          try {
+            r.latest = await gh.latestRelease(r.owner, r.name, includePrerelease: r.includePrerelease);
+          } on GitHubException catch (e) {
+            if (e.kind != ErrorKind.noReleases || r.includePrerelease) rethrow;
+            r.latest = await gh.latestRelease(r.owner, r.name, includePrerelease: true);
+            r.includePrerelease = true;
+          }
+          r.lastChecked = DateTime.now();
+          if (r.chosenAsset == null) {
+            r
+              ..chosenAsset = bestAsset(r.latest!)?.name
+              ..chosenTag = r.latest!.tag;
+          }
+          final asset = currentAsset(r);
+          if (asset != null) r.notifiedKey = versionKey(r.latest!, asset);
+        } on GitHubException catch (e) {
+          if (const {ErrorKind.rateLimited, ErrorKind.offline, ErrorKind.badToken}.contains(e.kind)) {
+            report.error = e;
+          } else if (!keepAll) {
+            report.withoutReleases.add(r.name);
+            continue;
+          } else {
+            r.error = e.kind.name;
+          }
+        }
+      }
+      if (report.error != null && !keepAll) {
+        report.left = fresh.length - i;
+        break;
+      }
+      service.store.edit((d) {
+        if (d.find(r.id) == null) d.repos.add(r);
+      });
+      report.added++;
+      _reload();
+    }
+    _startAutoDownloads();
+    return report;
+  }
+
+  String exportBackup() => encodeBackup(repos);
+
+  /// Throws [FormatException] when the text is not a list saved by the app.
+  Future<AddReport> importBackup(String text) => addMany([
+    for (final r in decodeBackup(text))
+      // A file for another system is chosen again for this one.
+      r..chosenAsset = r.chosenAsset != null && suitability(r.chosenAsset!, deviceOs, deviceArch) > 0 ? r.chosenAsset : null,
+  ], keepAll: true);
 
   void setNotify(String id, bool on) => _editRepo(id, (r) => r.notify = on);
 
@@ -282,20 +434,20 @@ class AppController extends ChangeNotifier {
   String? translationOf(TrackedRepo r) {
     // With a key, the phone's own simpler translation is made again.
     if (r.translatedText == null || (settings.geminiKey.isNotEmpty && r.translatedBy != 'gemini')) return null;
-    return r.translatedFrom == notesFingerprint(r.latest?.notes ?? '') ? r.translatedText : null;
+    return r.translatedFrom == notesFingerprint(notesFor(r)) ? r.translatedText : null;
   }
 
   Future<void> translate(String id) async {
-    final notes = find(id)?.latest?.notes;
-    if (notes == null || !canTranslate || !translating.add(id)) return;
+    final repo = find(id);
+    if (repo?.latest == null || !canTranslate || !translating.add(id)) return;
     translateErrors.remove(id);
     notifyListeners();
-    final key = settings.geminiKey;
+    final key = settings.geminiKey, notes = notesFor(repo!);
     try {
       final source = cleanNotes(notes);
       final text = key.isNotEmpty
           ? await GeminiTranslator(service.client, key).translate(source)
-          : await translateMarkdown(source, translateOnDevice, project: find(id)!.name);
+          : await translateMarkdown(source, translateOnDevice, project: repo.name);
       service.store.editRepo(id, (r) {
         r
           ..translatedFrom = notesFingerprint(notes)

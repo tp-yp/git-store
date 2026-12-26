@@ -83,9 +83,9 @@ class _HomeScreenState extends State<HomeScreen> {
       context,
       MaterialPageRoute(builder: (_) => AddScreen(controller: ctl)),
     );
-    if (id == null || !mounted) return;
+    if (!mounted) return;
     await _askPermissions();
-    if (mounted) _open(id);
+    if (id != null && mounted) _open(id);
   }
 
   Future<void> _askPermissions() async {

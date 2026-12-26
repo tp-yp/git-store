@@ -1,14 +1,17 @@
+import 'dart:async';
+
 import 'package:flutter/services.dart';
+import 'package:intl/intl.dart' as intl;
 import 'package:material_ui/material_ui.dart';
 
 import '../app_controller.dart';
-import '../core/asset_matcher.dart';
 import '../core/github_api.dart';
 import '../core/models.dart';
 import '../core/repo_link.dart';
 import '../core/update_service.dart';
 import '../platform/device.dart';
 import 'asset_picker.dart';
+import 'starred_screen.dart';
 import 'strings.dart';
 import 'widgets.dart';
 
@@ -25,6 +28,7 @@ class _AddScreenState extends State<AddScreen> {
   bool _busy = false;
   bool _forcedPrerelease = false;
   String? _error;
+  List<RepoInfo>? _results;
   TrackedRepo? _found;
   ReleaseAsset? _choice;
 
@@ -34,12 +38,42 @@ class _AddScreenState extends State<AddScreen> {
     super.dispose();
   }
 
+  Future<void> _search() async {
+    final s = S.of(context);
+    final text = _link.text.trim();
+    if (text.isEmpty) return;
+    setState(() {
+      _busy = true;
+      _error = null;
+      _found = null;
+      _results = null;
+    });
+    try {
+      final results = await widget.controller.service.api.search(text);
+      if (mounted) setState(() => results.isEmpty ? _error = s.noResults : _results = results);
+    } on GitHubException catch (e) {
+      if (mounted) setState(() => _error = s.error(e.kind.name, retryAt: e.retryAt));
+    } catch (_) {
+      if (mounted) setState(() => _error = s.error(ErrorKind.server.name));
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _starred() async {
+    await Navigator.push(
+      context,
+      MaterialPageRoute<void>(builder: (_) => StarredScreen(controller: widget.controller)),
+    );
+  }
+
   Future<void> _find() async {
     final s = S.of(context);
     final parsed = parseRepoLink(_link.text);
-    if (parsed == null) return setState(() => _error = s.linkInvalid);
+    if (parsed == null) return _search();
     setState(() {
       _busy = true;
+      _results = null;
       _error = null;
       _found = null;
       _choice = null;
@@ -67,11 +101,10 @@ class _AddScreenState extends State<AddScreen> {
       }
       repo.lastChecked = DateTime.now();
       if (!mounted) return;
-      final best = sortForDevice(repo.latest!.assets, deviceOs, deviceArch).firstOrNull;
       setState(() {
         _found = repo;
         _forcedPrerelease = forced;
-        _choice = best != null && suitability(best.name, deviceOs, deviceArch) > 0 ? best : null;
+        _choice = bestAsset(repo.latest!);
       });
     } on GitHubException catch (e) {
       if (mounted) setState(() => _error = s.error(e.kind.name, retryAt: e.retryAt));
@@ -135,6 +168,28 @@ class _AddScreenState extends State<AddScreen> {
                       ? const SizedBox.square(dimension: 20, child: CircularProgressIndicator(strokeWidth: 2.5))
                       : Text(s.find),
                 ),
+                if (repo == null && _results == null && !_busy) ...[
+                  const SizedBox(height: 14),
+                  Align(
+                    alignment: AlignmentDirectional.centerStart,
+                    child: TextButton.icon(
+                      onPressed: _starred,
+                      icon: const Icon(Icons.star_border),
+                      label: Text(s.starred),
+                    ),
+                  ),
+                ],
+                for (final r in _results ?? const <RepoInfo>[])
+                  ListTile(
+                    contentPadding: const EdgeInsets.symmetric(horizontal: 4),
+                    title: Ltr('${r.owner}/${r.name}'),
+                    subtitle: r.description.isEmpty ? null : Ltr(r.description, maxLines: 2),
+                    trailing: Ltr('★ ${intl.NumberFormat.compact(locale: 'en').format(r.stars)}'),
+                    onTap: () {
+                      _link.text = '${r.owner}/${r.name}';
+                      unawaited(_find());
+                    },
+                  ),
                 if (repo != null) ...[
                   const SizedBox(height: 28),
                   Row(

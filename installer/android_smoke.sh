@@ -94,33 +94,67 @@ tap 'Allow'
 adb shell dumpsys deviceidle whitelist | grep "$pkg" || { echo 'Still battery restricted'; exit 1; }
 
 # The system's worker downloads it.
-wait_label 'התקנה' 180
+wait_label 'ירד ומוכן' 180
 shot 3-downloaded
 # A small file can finish before the permission is given, and then there is
 # nothing to show, so this is only reported.
 adb shell dumpsys notification --noredact | grep -m1 "pkg=$pkg" || echo 'No notification: downloaded before the permission was given'
 
-# Hand it to the system installer and see that the app notices the result.
+version() { adb shell dumpsys package net.gsantner.markor | grep -m1 versionCode | grep -oE 'versionCode=[0-9]+'; }
+confirm() { # the system's own button
+  local at
+  at=$(wait_label "$1" 40)
+  # shellcheck disable=SC2086
+  adb shell input tap $at
+}
+
+# Install through the system and see that the app notices the result.
 adb shell appops set "$pkg" REQUEST_INSTALL_PACKAGES allow
 tap 'התקנה'
-sleep 4
+wait_label 'Install' 40
 shot 4-installer
-at=$(wait_label 'Install' 20)
-# shellcheck disable=SC2086
-adb shell input tap $at
-timeout 90 bash -c 'until adb shell pm list packages | grep -q net.gsantner.markor; do sleep 2; done'
-tap 'Done'
-wait_label 'מעודכן' 30
+confirm 'Install'
+wait_label 'מעודכן' 90
 shot 5-installed
+newest=$(version)
+
+# Go back to an earlier release: Android wants the newer one removed first.
+tap 'כל הגרסאות'
+wait_label 'הורדה' 40
+shot 5a-releases
+tap 'הורדה'
+tap 'התקנה' 120
+wait_label 'מותקנת גרסה חדשה יותר' 20
+shot 5a-older
+tap 'הסרת האפליקציה'
+confirm 'OK'
+timeout 60 bash -c 'while adb shell pm list packages | grep -q net.gsantner.markor; do sleep 2; done'
+sleep 3
+tap 'התקנה' 40
+confirm 'Install'
+wait_label 'מותקנת' 90
+older=$(version)
+echo "Went back from $newest to $older"
+[ "$newest" != "$older" ]
+adb shell input keyevent BACK
+wait_label 'עדכון זמין' 20
+shot 5a-behind
+
+# With automatic installation on, the update arrives without any question.
+tap 'התקנה אוטומטית'
+wait_label 'מעודכן' 180 || { adb logcat -d | grep -E 'GitStore|PackageInstaller' | tail -20; exit 1; }
+[ "$(version)" = "$newest" ]
+echo 'Automatic installation: OK'
+shot 5a-automatic
 
 # Translate the notes on the phone itself.
-adb shell input swipe 540 1800 540 900 300
+adb shell input swipe 540 1900 540 700 300
 sleep 1
 tap 'תרגום לעברית'
 wait_label 'הצגת המקור' 180 || { adb logcat -d | grep -A25 'W GitStore'; exit 1; }
 shot 5b-translated
 adb exec-out cat /sdcard/ui.xml | grep -oE 'content-desc="[^"]+"' | cut -c1-400
-adb shell input swipe 540 900 540 1800 300
+adb shell input swipe 540 700 540 1900 300
 
 # With the app closed and its process gone, the system must still run the check.
 adb shell input keyevent HOME

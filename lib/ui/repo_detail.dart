@@ -3,11 +3,13 @@ import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../app_controller.dart';
+import '../core/asset_matcher.dart';
 import '../core/models.dart';
 import '../core/update_service.dart';
 import '../platform/device.dart';
 import 'asset_picker.dart';
 import 'notes_section.dart';
+import 'releases_screen.dart';
 import 'strings.dart';
 import 'widgets.dart';
 
@@ -154,14 +156,25 @@ class RepoDetail extends StatelessWidget {
                     ],
                   ),
                 const SizedBox(height: 14),
-                Align(
-                  alignment: AlignmentDirectional.centerStart,
-                  child: RepoAction(
-                    controller: controller,
-                    repo: repo,
-                    large: true,
-                    onChoose: () => _choose(context),
-                  ),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    RepoAction(
+                      controller: controller,
+                      repo: repo,
+                      large: true,
+                      onChoose: () => _choose(context),
+                    ),
+                    TextButton(
+                      onPressed: () => Navigator.push(
+                        context,
+                        MaterialPageRoute<void>(builder: (_) => ReleasesScreen(controller: controller, id: repo.id)),
+                      ),
+                      child: Text(s.allReleases),
+                    ),
+                  ],
                 ),
               ],
             ),
@@ -175,6 +188,14 @@ class RepoDetail extends StatelessWidget {
           value: repo.autoDownload,
           onChanged: (v) => controller.setAutoDownload(repo.id, v),
         ),
+        if (controller.silentUpdates && (asset == null || extensionOf(asset.name) == '.apk'))
+          SwitchListTile(
+            contentPadding: const EdgeInsets.symmetric(horizontal: 4),
+            title: Text(s.autoInstall),
+            subtitle: Text(s.autoInstallSub),
+            value: repo.autoInstall,
+            onChanged: (v) => controller.setAutoInstall(repo.id, v),
+          ),
         SwitchListTile(
           contentPadding: const EdgeInsets.symmetric(horizontal: 4),
           title: Text(s.notify),

@@ -11,9 +11,27 @@ import 'store.dart';
 
 enum RepoStatus { unknown, needsChoice, available, updateAvailable, downloaded, upToDate }
 
-ReleaseAsset? currentAsset(TrackedRepo r) => r.latest == null
-    ? null
-    : matchAsset(release: r.latest!, chosenAsset: r.chosenAsset, chosenTag: r.chosenTag);
+/// The user's file in any release of the repository.
+ReleaseAsset? assetIn(TrackedRepo r, Release release) =>
+    matchAsset(release: release, chosenAsset: r.chosenAsset, chosenTag: r.chosenTag);
+
+ReleaseAsset? currentAsset(TrackedRepo r) => r.latest == null ? null : assetIn(r, r.latest!);
+
+/// The tag the user has: installed, or at least downloaded before this one.
+String? currentTag(TrackedRepo r) {
+  if (r.installedKey != null) return tagOfKey(r.installedKey!);
+  final tag = r.downloadedKey == null ? null : tagOfKey(r.downloadedKey!);
+  return tag == r.latest?.tag ? null : tag;
+}
+
+/// What came out after the user's version, newest first. Empty when that is not
+/// known, or when there is nothing between it and the newest release.
+List<Release> releasesSince(TrackedRepo r, List<Release> history) {
+  final have = currentTag(r);
+  final from = history.indexWhere((x) => x.tag == r.latest?.tag);
+  final to = history.indexWhere((x) => x.tag == have);
+  return have == null || from < 0 || to <= from + 1 ? const [] : history.sublist(from, to);
+}
 
 RepoStatus statusOf(TrackedRepo r) {
   final release = r.latest;
@@ -105,8 +123,21 @@ class UpdateService {
   List<TrackedRepo> pendingAutoDownloads() => [
     for (final r in store.read().repos)
       if (r.autoDownload &&
+          !_skipped(r) &&
           const {RepoStatus.available, RepoStatus.updateAvailable}.contains(statusOf(r)))
         r,
+  ];
+
+  /// The user went back from this very version.
+  static bool _skipped(TrackedRepo r) {
+    final asset = currentAsset(r);
+    return asset != null && r.skippedKey == versionKey(r.latest!, asset);
+  }
+
+  /// Downloaded updates that may be installed without asking, each tried once.
+  List<TrackedRepo> pendingAutoInstalls() => [
+    for (final r in store.read().repos)
+      if (r.autoInstall && statusOf(r) == RepoStatus.downloaded && r.autoInstallTried != r.downloadedKey) r,
   ];
 
   Directory folderFor(TrackedRepo r) =>
@@ -123,22 +154,28 @@ class UpdateService {
 
   Future<File?> download(
     String id, {
+    Release? version,
     void Function(int received, int total)? onProgress,
     CancelToken? cancel,
   }) async {
     final data = store.read();
     final repo = data.find(id);
-    final release = repo?.latest;
-    final asset = repo == null ? null : currentAsset(repo);
+    final latest = repo?.latest;
+    final release = version ?? latest;
+    final asset = repo == null || release == null ? null : assetIn(repo, release);
     if (repo == null || release == null || asset == null) return null;
     final file = await Downloader(client, token: data.settings.token)
         .download(asset, folderFor(repo), onProgress: onProgress, cancel: cancel);
+    final newestAsset = currentAsset(repo);
+    final newest = newestAsset == null ? null : versionKey(latest!, newestAsset);
+    final older = release.tag != latest?.tag;
     String? previous;
     store.editRepo(id, (r) {
       previous = r.downloadedPath;
       r
         ..downloadedKey = versionKey(release, asset)
         ..downloadedPath = file.path
+        ..skippedKey = older ? newest : null
         ..packageName = null
         ..packageVersionCode = null;
     });
