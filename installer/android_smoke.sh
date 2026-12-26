@@ -148,13 +148,13 @@ echo 'Automatic installation: OK'
 shot 5a-automatic
 
 # Translate the notes on the phone itself.
-adb shell input swipe 540 1900 540 700 300
+adb shell input swipe 540 1900 540 1250 600
 sleep 1
 tap 'תרגום לעברית'
 wait_label 'הצגת המקור' 180 || { adb logcat -d | grep -A25 'W GitStore'; exit 1; }
 shot 5b-translated
 adb exec-out cat /sdcard/ui.xml | grep -oE 'content-desc="[^"]+"' | cut -c1-400
-adb shell input swipe 540 700 540 1900 300
+adb shell input swipe 540 1250 540 1900 600
 
 # With the app closed and its process gone, the system must still run the check.
 adb shell input keyevent HOME
