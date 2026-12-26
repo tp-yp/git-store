@@ -38,7 +38,7 @@ want = sys.argv[1]
 clean = lambda t: re.sub("[\u200e\u200f\u202a-\u202e\u2066-\u2069]", "", t)
 nodes = [(clean(n.get("content-desc") or n.get("text") or ""), n) for n in E.fromstring(sys.stdin.buffer.read()).iter("node")]
 hits = [n for label, n in nodes if label == want]
-hits += [n for label, n in nodes if re.search(r"(?<!\S)" + re.escape(want) + r"(?!\S)", label)]
+hits += [n for label, n in nodes if re.search(r"(?<!\S)" + re.escape(want) + r"(?!\S)", label, re.I)]
 if not hits:
     sys.exit(1)
 x1, y1, x2, y2 = map(int, re.findall(r"\d+", hits[0].get("bounds")))
@@ -178,6 +178,22 @@ adb shell am start -W -n "$pkg/.MainActivity"
 tap 'הגדרות'
 wait_label 'הבדיקה האחרונה ברקע' 20
 shot 6-settings
+
+# Save the list with the system's file screen, and load it back.
+for _ in 1 2 3; do adb shell input swipe 540 1900 540 500 200; sleep 1; done
+tap 'שמירה לקובץ'
+sleep 3
+shot 6a-save
+tap 'Save' 40
+wait_label 'הרשימה נשמרה' 20
+adb shell 'cat /sdcard/*/gitstore-list.json' | grep 'gsantner/markor'
+sleep 4 # the message covers the buttons
+tap 'טעינה מקובץ'
+sleep 3
+tap 'gitstore-list.json' 40
+wait_label 'לא נוספו מאגרים' 30 # it is on the list already
+shot 6b-loaded
+echo 'Save and load the list: OK'
 
 adb logcat -d > screens/screen-logcat.txt
 if grep -E "FATAL EXCEPTION|E/flutter|E flutter|Notifications are unavailable" screens/screen-logcat.txt; then exit 1; fi

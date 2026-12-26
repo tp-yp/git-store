@@ -61,10 +61,11 @@ class _AddScreenState extends State<AddScreen> {
   }
 
   Future<void> _starred() async {
-    await Navigator.push(
+    final added = await Navigator.push<bool>(
       context,
-      MaterialPageRoute<void>(builder: (_) => StarredScreen(controller: widget.controller)),
+      MaterialPageRoute(builder: (_) => StarredScreen(controller: widget.controller)),
     );
+    if ((added ?? false) && mounted) Navigator.pop(context);
   }
 
   Future<void> _find() async {

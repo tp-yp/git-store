@@ -87,7 +87,7 @@ class _StarredScreenState extends State<StarredScreen> {
     );
     if (!mounted) return;
     await showAddReport(context, s, report);
-    if (mounted) Navigator.pop(context);
+    if (mounted) Navigator.pop(context, report.added > 0);
   }
 
   @override
