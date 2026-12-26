@@ -54,7 +54,7 @@ public class ApkInstallerPlugin implements FlutterPlugin, MethodChannel.MethodCa
     public void onMethodCall(@NonNull MethodCall call, @NonNull MethodChannel.Result result) {
         switch (call.method) {
             case "apkInfo": {
-                PackageInfo info = context.getPackageManager().getPackageArchiveInfo(call.argument("path"), 0);
+                PackageInfo info = context.getPackageManager().getPackageArchiveInfo((String) call.argument("path"), 0);
                 if (info == null) {
                     result.success(null);
                     return;
@@ -67,7 +67,7 @@ public class ApkInstallerPlugin implements FlutterPlugin, MethodChannel.MethodCa
             }
             case "installedVersion":
                 try {
-                    result.success(code(context.getPackageManager().getPackageInfo(call.argument("package"), 0)));
+                    result.success(code(context.getPackageManager().getPackageInfo((String) call.argument("package"), 0)));
                 } catch (PackageManager.NameNotFoundException e) {
                     result.success(null);
                 }
