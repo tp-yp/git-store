@@ -74,6 +74,10 @@ sleep 5
 adb shell input text 'gsantner/markor'
 sleep 8 # a slow emulator is still typing
 adb shell input keyevent 66
+for _ in 1 2 3; do # the emulator's network is not always up yet
+  wait_label 'הורדה אוטומטית' 30 && break
+  tap 'חיפוש'
+done
 wait_label 'הורדה אוטומטית' 40
 shot 2-found
 tap 'הורדה אוטומטית'
