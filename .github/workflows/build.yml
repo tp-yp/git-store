@@ -1,8 +1,9 @@
 name: build
 
-# Every push is tested. The installers are built for a version tag (v1.2.3),
-# which also publishes a release, or on demand from the Actions tab, which leaves
-# them in a draft release named "test-build".
+# Every push is tested. The installers are built and published as a release for
+# a version tag (v1.2.3), or from the Actions tab when a version is typed under
+# "publish". With that field empty they stay in a draft release named
+# "test-build", and that build is also checked on an emulator.
 #
 # Files are kept on a draft release and not as workflow artifacts, because
 # artifacts count against the account's storage quota.
@@ -12,13 +13,17 @@ on:
     tags: ['v*']
   pull_request:
   workflow_dispatch:
+    inputs:
+      publish:
+        description: Version to publish, such as 1.3.0. Empty for a test build.
+        default: ''
 
 permissions:
   contents: read
 
 env:
   FLUTTER_VERSION: 3.50.4
-  RELEASE: ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || 'test-build' }}
+  RELEASE: ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || inputs.publish && format('v{0}', inputs.publish) || 'test-build' }}
   GH_TOKEN: ${{ github.token }}
   GH_REPO: ${{ github.repository }}
 
@@ -28,10 +33,10 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v5
-      - name: Tag matches the version in pubspec.yaml
-        if: startsWith(github.ref, 'refs/tags/')
+      - name: Version to publish matches pubspec.yaml
+        if: env.RELEASE != 'test-build'
         run: |
-          grep -qE "^version: ${GITHUB_REF_NAME#v}(\+|$)" pubspec.yaml
+          [ "$RELEASE" = "v$(sed -nE 's/^version: ([^+]+).*/\1/p' pubspec.yaml)" ]
       - run: |
           # The window and tray library is compiled for tests too.
           sudo apt-get update -qq
@@ -68,8 +73,8 @@ jobs:
             gh release delete "$RELEASE" --yes
           fi
           title="GitStore $v"
-          case "$GITHUB_REF" in refs/tags/*) ;; *) title="לבדיקה בלבד, לא לפרסם ($v)" ;; esac
-          gh release create "$RELEASE" --draft --title "$title" --notes-file notes.md
+          [ "$RELEASE" != test-build ] || title="לבדיקה בלבד, לא לפרסם ($v)"
+          gh release create "$RELEASE" --draft --target "$GITHUB_SHA" --title "$title" --notes-file notes.md
 
   android:
     needs: draft
@@ -91,7 +96,7 @@ jobs:
         run: |
           if [ -z "$KEYSTORE" ]; then
             echo "::warning::No signing key: this APK cannot update an installed release."
-            case "$GITHUB_REF" in refs/tags/*) exit 1 ;; esac
+            [ "$RELEASE" = test-build ]
             exit 0
           fi
           echo "$KEYSTORE" | base64 -d > "$RUNNER_TEMP/gitstore.jks"
@@ -109,15 +114,18 @@ jobs:
           # Without the signing key it must not pass for the real file.
           [ -f android/key.properties ] || name="TEST-KEY-$name"
           cp build/app/outputs/flutter-apk/app-release.apk "out/$name"
-          "$ANDROID_HOME"/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -1)/apksigner verify --print-certs "out/$name"
+          "$ANDROID_HOME"/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -1)/apksigner verify --print-certs "out/$name" | tee certs.txt
+          # Installed copies only accept updates signed with this key.
+          [ "$RELEASE" = test-build ] || grep -q 79a755378bd67bc4489ffaf18a98bc79f048127c400146418e10caec0d25a487 certs.txt
       - run: gh release upload "$RELEASE" out/* --clobber
 
   android-smoke:
     needs: android
+    if: ${{ !startsWith(github.ref, 'refs/tags/') && !inputs.publish }}
     permissions: { contents: write }
     uses: ./.github/workflows/android-smoke.yml
     with:
-      release: ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || 'test-build' }}
+      release: test-build
 
   windows:
     needs: draft
@@ -155,8 +163,8 @@ jobs:
       - run: gh release upload $env:RELEASE (Get-ChildItem out).FullName --clobber
 
   release:
-    needs: [android-smoke, windows]
-    if: startsWith(github.ref, 'refs/tags/')
+    needs: [android, windows]
+    if: startsWith(github.ref, 'refs/tags/') || inputs.publish
     runs-on: ubuntu-latest
     permissions: { contents: write }
     steps:
