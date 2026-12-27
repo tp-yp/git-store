@@ -47,6 +47,15 @@ void main() {
     });
   });
 
+  test('user link', () {
+    for (final s in ['@dana-1', 'https://github.com/dana-1', 'github.com/dana-1/', 'https://github.com/orgs/dana-1', 'https://github.com/dana-1?tab=repositories']) {
+      expect(parseUserLink(s), 'dana-1', reason: s);
+    }
+    for (final s in ['dana', 'dana/app', 'https://github.com/dana/app', 'https://gitlab.com/dana', '']) {
+      expect(parseUserLink(s), isNull, reason: s);
+    }
+  });
+
   group('matching', () {
     test('follows version changes and keeps architecture', () {
       expect(match('App-1.2.0-x64.exe', 'v1.2.0', 'v1.10.0', ['App-1.10.0-x86.exe', 'App-1.10.0-arm64.exe', 'App-1.10.0-x64.exe', 'App-1.10.0-x64.exe.sha256', 'App-1.10.0-x64.msi']), 'App-1.10.0-x64.exe');
@@ -212,6 +221,62 @@ void main() {
       expect(await s.api.starred('dana'), hasLength(205));
     });
 
+    test('archived repositories are left alone until they return', () async {
+      var asked = 0;
+      final s = service((_) async {
+        asked++;
+        return json(api('1.1'));
+      });
+      track(s.store);
+      s.store.editRepo('o/r', (r) => r.archived = true);
+      expect((await s.checkAll()).fresh, isEmpty);
+      expect(asked, 0);
+      await s.checkOne('o/r');
+      expect(s.pendingAutoDownloads(), isEmpty);
+      s.store.editRepo('o/r', (r) => r.archived = false);
+      expect(s.pendingAutoDownloads(), hasLength(1));
+    });
+
+    test('categories are kept, and a file from an older version has none', () {
+      final s = Store(dir);
+      track(s);
+      s.edit((d) {
+        d.categories.addAll(['ב', 'א']);
+        d.repos.single.category = 'א';
+      });
+      expect(s.read().categories, ['ב', 'א']);
+      expect(s.read().repos.single.category, 'א');
+      final old = s.read().toJson()..remove('categories');
+      (old['repos'] as List).cast<Map<String, dynamic>>().single
+        ..remove('category')
+        ..remove('favorite')
+        ..remove('archived');
+      final read = StoreData.fromJson(old);
+      expect((read.categories.length, read.repos.single.category, read.repos.single.archived), (0, '', false));
+    });
+
+    test('repositories of a user, copies last, and their newest release', () async {
+      final s = service((q) async => switch (q.url.path) {
+        '/search/users' => json({'items': [{'login': 'dana', 'avatar_url': 'x'}]}),
+        '/users/dana/repos' => json([
+          for (final (n, fork) in [('copy', true), ('app', false)])
+            {'name': n, 'fork': fork, 'owner': {'login': 'dana'}},
+        ]),
+        '/repos/dana/app/releases' => json([
+          {...api('3'), 'draft': true},
+          {...api('2-beta'), 'prerelease': true},
+          api('1'),
+        ]),
+        '/repos/dana/copy/releases' => json([{...api('0.1'), 'prerelease': true}]),
+        _ => json([]),
+      });
+      expect((await s.api.searchUsers('dan')).single.login, 'dana');
+      expect([for (final r in await s.api.reposOf('dana')) r.name], ['app', 'copy']);
+      expect((await s.api.newestRelease('dana', 'app'))!.tag, '1');
+      expect((await s.api.newestRelease('dana', 'copy'))!.tag, '0.1');
+      expect(await s.api.newestRelease('dana', 'none'), isNull);
+    });
+
     test('an unreadable state file is kept aside', () {
       File('${dir.path}/store.json').writeAsStringSync('{oops');
       expect(Store(dir).read().repos, isEmpty);
@@ -239,15 +304,21 @@ void main() {
 
   test('a saved list loads again, without what belongs to the device', () {
     final text = encodeBackup([
-      TrackedRepo(owner: 'O', name: 'R', chosenAsset: 'a-1.exe', chosenTag: '1', autoDownload: true, notify: false, installedKey: '1@t', downloadedPath: 'C:/x'),
-    ]);
+      TrackedRepo(owner: 'O', name: 'R', chosenAsset: 'a-1.exe', chosenTag: '1', autoDownload: true, notify: false, installedKey: '1@t', downloadedPath: 'C:/x', category: 'כלים', favorite: true, archived: true),
+    ], ['ריקה', 'כלים']);
     expect(text, isNot(contains('C:/x')));
-    final r = decodeBackup(text).single;
+    final saved = decodeBackup(text);
+    expect(saved.categories, ['ריקה', 'כלים']);
+    final r = saved.repos.single;
+    expect((r.category, r.favorite, r.archived), ('כלים', true, true));
     expect((r.fullName, r.chosenAsset, r.chosenTag, r.autoDownload, r.autoInstall, r.notify, r.installedKey), ('O/R', 'a-1.exe', '1', true, false, false, null));
     for (final bad in ['', '[]', '{}', '{"app":"GitStore"}', '{"app":"GitStore","repos":[{"repo":1}]}']) {
       expect(() => decodeBackup(bad), throwsFormatException);
     }
-    expect(decodeBackup('{"app":"GitStore","repos":[{"repo":"../../etc"}]}'), isEmpty);
+    expect(decodeBackup('{"app":"GitStore","repos":[{"repo":"../../etc"}]}').repos, isEmpty);
+    // Saved by 1.3.0.
+    final old = decodeBackup('{"app":"GitStore","repos":[{"repo":"a/b"}]}');
+    expect((old.repos.single.category, old.repos.single.archived, old.categories.length), ('', false, 0));
   });
 
   test('file names cannot escape the folder', () {

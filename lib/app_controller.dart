@@ -71,10 +71,10 @@ class AppController extends ChangeNotifier {
   List<TrackedRepo> get repos => _data.repos;
   S get strings => S(settings.language == 'he');
   TrackedRepo? find(String id) => _data.find(id);
+  List<String> get categories => _data.categories;
 
-  int get updateCount => repos
-      .where((r) => const {RepoStatus.updateAvailable, RepoStatus.downloaded}.contains(statusOf(r)))
-      .length;
+  bool hasUpdate(TrackedRepo r) =>
+      !r.archived && const {RepoStatus.updateAvailable, RepoStatus.downloaded}.contains(statusOf(r));
 
   void _reload() {
     _data = service.store.read();
@@ -258,6 +258,54 @@ class AppController extends ChangeNotifier {
     _reload();
   }
 
+  void _editRepos(Set<String> ids, void Function(TrackedRepo) change) {
+    service.store.edit((d) => d.repos.where((r) => ids.contains(r.id)).forEach(change));
+    _reload();
+  }
+
+  void setFavorite(Set<String> ids, bool on) => _editRepos(ids, (r) => r.favorite = on);
+  void setNotify(Set<String> ids, bool on) => _editRepos(ids, (r) => r.notify = on);
+
+  /// An empty [category] is "general".
+  void setCategory(Set<String> ids, String category) => _editRepos(ids, (r) => r.category = category);
+
+  /// What was missed while a repository was archived is checked when it returns.
+  Future<void> setArchived(Set<String> ids, bool on) async {
+    if (on) ids.forEach(cancelDownload);
+    _editRepos(ids, (r) => r.archived = on);
+    if (on) return;
+    for (final id in ids) {
+      await refreshOne(id);
+    }
+    _startAutoDownloads();
+  }
+
+  void addCategory(String name) {
+    service.store.edit((d) {
+      if (!d.categories.contains(name)) d.categories.add(name);
+    });
+    _reload();
+  }
+
+  void renameCategory(String from, String to) {
+    service.store.edit((d) {
+      final i = d.categories.indexOf(from);
+      if (i < 0) return;
+      d.categories[i] = to;
+      d.repos.where((r) => r.category == from).forEach((r) => r.category = to);
+    });
+    _reload();
+  }
+
+  /// Its repositories go back to "general".
+  void removeCategory(String name) {
+    service.store.edit((d) {
+      d.categories.remove(name);
+      d.repos.where((r) => r.category == name).forEach((r) => r.category = '');
+    });
+    _reload();
+  }
+
   void addRepo(TrackedRepo repo) {
     service.store.edit((d) {
       if (d.find(repo.id) == null) d.repos.add(repo);
@@ -360,7 +408,7 @@ class AppController extends ChangeNotifier {
     ];
     for (final (i, r) in fresh.indexed) {
       onProgress?.call(i);
-      if (report.error == null) {
+      if (report.error == null && !r.archived) {
         try {
           try {
             r.latest = await gh.latestRelease(r.owner, r.name, includePrerelease: r.includePrerelease);
@@ -402,16 +450,18 @@ class AppController extends ChangeNotifier {
     return report;
   }
 
-  String exportBackup() => encodeBackup(repos);
+  String exportBackup() => encodeBackup(repos, categories);
 
   /// Throws [FormatException] when the text is not a list saved by the app.
-  Future<AddReport> importBackup(String text) => addMany([
-    for (final r in decodeBackup(text))
-      // A file for another system is chosen again for this one.
-      r..chosenAsset = r.chosenAsset != null && suitability(r.chosenAsset!, deviceOs, deviceArch) > 0 ? r.chosenAsset : null,
-  ], keepAll: true);
-
-  void setNotify(String id, bool on) => _editRepo(id, (r) => r.notify = on);
+  Future<AddReport> importBackup(String text) {
+    final saved = decodeBackup(text);
+    service.store.edit((d) => d.categories.addAll(saved.categories.where((c) => !d.categories.contains(c)).toList()));
+    return addMany([
+      for (final r in saved.repos)
+        // A file for another system is chosen again for this one.
+        r..chosenAsset = r.chosenAsset != null && suitability(r.chosenAsset!, deviceOs, deviceArch) > 0 ? r.chosenAsset : null,
+    ], keepAll: true);
+  }
 
   Future<void> setIncludePrerelease(String id, bool on) async {
     _editRepo(id, (r) => r.includePrerelease = on);

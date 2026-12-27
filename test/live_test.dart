@@ -23,6 +23,9 @@ void main() {
       sortForDevice(release.assets, TargetOs.windows, 'x64').first.name,
       contains('windows_amd64'),
     );
+    expect((await service.api.searchUsers('cli')).map((u) => u.login), contains('cli'));
+    expect((await service.api.reposOf('cli')).map((r) => r.id), contains('cli/cli'));
+    expect((await service.api.newestRelease('cli', 'cli'))!.tag, startsWith('v'));
     // Picked from an old release, found in the current one. A small file.
     service.store.edit((d) => d.repos.add(TrackedRepo(
       owner: 'cli', name: 'cli', chosenAsset: 'gh_2.40.0_checksums.txt', chosenTag: 'v2.40.0')));

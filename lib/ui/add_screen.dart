@@ -13,24 +13,37 @@ import '../platform/device.dart';
 import 'asset_picker.dart';
 import 'starred_screen.dart';
 import 'strings.dart';
+import 'user_screen.dart';
 import 'widgets.dart';
 
 class AddScreen extends StatefulWidget {
-  const AddScreen({super.key, required this.controller});
+  const AddScreen({super.key, required this.controller, this.link = '', this.category = ''});
   final AppController controller;
+
+  /// A repository to look up right away.
+  final String link;
+
+  /// Where the new repositories go.
+  final String category;
 
   @override
   State<AddScreen> createState() => _AddScreenState();
 }
 
 class _AddScreenState extends State<AddScreen> {
-  final _link = TextEditingController();
+  late final _link = TextEditingController(text: widget.link);
   bool _busy = false;
   bool _forcedPrerelease = false;
   String? _error;
   List<RepoInfo>? _results;
   TrackedRepo? _found;
   ReleaseAsset? _choice;
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.link.isNotEmpty) unawaited(Future.microtask(_find));
+  }
 
   @override
   void dispose() {
@@ -63,7 +76,17 @@ class _AddScreenState extends State<AddScreen> {
   Future<void> _starred() async {
     final added = await Navigator.push<bool>(
       context,
-      MaterialPageRoute(builder: (_) => StarredScreen(controller: widget.controller)),
+      MaterialPageRoute(builder: (_) => StarredScreen(controller: widget.controller, category: widget.category)),
+    );
+    if ((added ?? false) && mounted) Navigator.pop(context);
+  }
+
+  Future<void> _user([String user = '']) async {
+    final added = await Navigator.push<bool>(
+      context,
+      MaterialPageRoute(
+        builder: (_) => UserScreen(controller: widget.controller, user: user, category: widget.category),
+      ),
     );
     if ((added ?? false) && mounted) Navigator.pop(context);
   }
@@ -71,7 +94,10 @@ class _AddScreenState extends State<AddScreen> {
   Future<void> _find() async {
     final s = S.of(context);
     final parsed = parseRepoLink(_link.text);
-    if (parsed == null) return _search();
+    if (parsed == null) {
+      final user = parseUserLink(_link.text);
+      return user == null ? _search() : _user(user);
+    }
     setState(() {
       _busy = true;
       _results = null;
@@ -87,6 +113,7 @@ class _AddScreenState extends State<AddScreen> {
         name: info.name,
         description: info.description,
         avatarUrl: info.avatarUrl,
+        category: widget.category,
       );
       if (widget.controller.find(repo.id) != null) {
         if (mounted) setState(() => _error = s.alreadyAdded);
@@ -141,7 +168,7 @@ class _AddScreenState extends State<AddScreen> {
               children: [
                 TextField(
                   controller: _link,
-                  autofocus: true,
+                  autofocus: widget.link.isEmpty,
                   textDirection: TextDirection.ltr,
                   keyboardType: TextInputType.url,
                   autocorrect: false,
@@ -177,6 +204,14 @@ class _AddScreenState extends State<AddScreen> {
                       onPressed: _starred,
                       icon: const Icon(Icons.star_border),
                       label: Text(s.starred),
+                    ),
+                  ),
+                  Align(
+                    alignment: AlignmentDirectional.centerStart,
+                    child: TextButton.icon(
+                      onPressed: _user,
+                      icon: const Icon(Icons.person_search_outlined),
+                      label: Text(s.userReleases),
                     ),
                   ),
                 ],

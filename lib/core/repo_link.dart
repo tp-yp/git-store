@@ -1,3 +1,9 @@
+/// The user in `@name` or in a link to a profile, or null for anything else.
+String? parseUserLink(String input) => RegExp(
+  r'^(?:@|(?:https?://)?(?:www\.)?github\.com/(?:@|orgs/)?)([A-Za-z0-9](?:[A-Za-z0-9-_]{0,38}))/?(?:\?.*)?$',
+  caseSensitive: false,
+).firstMatch(input.trim())?[1];
+
 /// Accepts whatever a person is likely to paste: a repository page, a deep
 /// link inside it, an SSH address, or just `owner/name`.
 ({String owner, String name})? parseRepoLink(String input) {

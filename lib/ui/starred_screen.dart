@@ -10,8 +10,9 @@ import 'widgets.dart';
 
 /// Picks repositories out of a GitHub user's stars.
 class StarredScreen extends StatefulWidget {
-  const StarredScreen({super.key, required this.controller});
+  const StarredScreen({super.key, required this.controller, this.category = ''});
   final AppController controller;
+  final String category;
 
   @override
   State<StarredScreen> createState() => _StarredScreenState();
@@ -79,7 +80,13 @@ class _StarredScreenState extends State<StarredScreen> {
       [
         for (final r in _repos!)
           if (_picked.contains(r.id))
-            TrackedRepo(owner: r.owner, name: r.name, description: r.description, avatarUrl: r.avatarUrl),
+            TrackedRepo(
+              owner: r.owner,
+              name: r.name,
+              description: r.description,
+              avatarUrl: r.avatarUrl,
+              category: widget.category,
+            ),
       ],
       onProgress: (n) {
         if (mounted) setState(() => _done = n);

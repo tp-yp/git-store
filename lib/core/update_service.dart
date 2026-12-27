@@ -69,6 +69,7 @@ class UpdateService {
     final result = CheckResult();
     final gh = api;
     for (final repo in store.read().repos) {
+      if (repo.archived) continue;
       try {
         final fresh = await _check(gh, repo);
         if (fresh != null) result.fresh.add(fresh);
@@ -105,7 +106,7 @@ class UpdateService {
         final key = versionKey(release, asset);
         if (r.notifiedKey != key) {
           r.notifiedKey = key;
-          fresh = r;
+          if (!r.archived) fresh = r;
         }
       });
       return fresh;
@@ -123,6 +124,7 @@ class UpdateService {
   List<TrackedRepo> pendingAutoDownloads() => [
     for (final r in store.read().repos)
       if (r.autoDownload &&
+          !r.archived &&
           !_skipped(r) &&
           const {RepoStatus.available, RepoStatus.updateAvailable}.contains(statusOf(r)))
         r,
@@ -137,7 +139,7 @@ class UpdateService {
   /// Downloaded updates that may be installed without asking, each tried once.
   List<TrackedRepo> pendingAutoInstalls() => [
     for (final r in store.read().repos)
-      if (r.autoInstall && statusOf(r) == RepoStatus.downloaded && r.autoInstallTried != r.downloadedKey) r,
+      if (r.autoInstall && !r.archived && statusOf(r) == RepoStatus.downloaded && r.autoInstallTried != r.downloadedKey) r,
   ];
 
   Directory folderFor(TrackedRepo r) =>

@@ -157,6 +157,9 @@ class TrackedRepo {
     this.autoInstall = false,
     this.skippedKey,
     this.autoInstallTried,
+    this.category = '',
+    this.favorite = false,
+    this.archived = false,
   });
 
   final String owner;
@@ -175,6 +178,15 @@ class TrackedRepo {
 
   /// Android: updates are installed without asking, where the system allows it.
   bool autoInstall;
+
+  /// One of the user's categories, or empty for "general".
+  String category;
+
+  /// Shown before the others.
+  bool favorite;
+
+  /// Kept aside: not checked, downloaded or announced until it is taken out.
+  bool archived;
 
   Release? latest;
   DateTime? lastChecked;
@@ -235,6 +247,9 @@ class TrackedRepo {
     autoInstall: (j['autoInstall'] as bool?) ?? false,
     skippedKey: j['skippedKey'] as String?,
     autoInstallTried: j['autoInstallTried'] as String?,
+    category: (j['category'] as String?) ?? '',
+    favorite: (j['favorite'] as bool?) ?? false,
+    archived: (j['archived'] as bool?) ?? false,
   );
 
   Map<String, dynamic> toJson() => {
@@ -262,6 +277,9 @@ class TrackedRepo {
     'autoInstall': autoInstall,
     'skippedKey': skippedKey,
     'autoInstallTried': autoInstallTried,
+    'category': category,
+    'favorite': favorite,
+    'archived': archived,
   };
 }
 

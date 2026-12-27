@@ -32,6 +32,8 @@ ThemeData buildTheme(Brightness brightness) {
     ),
     inputDecorationTheme: InputDecorationTheme(
       border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
+      // Room for the tall Hebrew letters, which were cut off at the top.
+      floatingLabelStyle: const TextStyle(height: 1.35),
     ),
     floatingActionButtonTheme: FloatingActionButtonThemeData(
       backgroundColor: scheme.primary,

@@ -218,6 +218,57 @@ class S {
   String withoutReleases(List<String> names) =>
       _('אין שחרורים, ולכן לא נוספו: ${names.join(', ')}', 'No releases, so not added: ${names.join(', ')}');
   String leftOut(int n) => _('$n מאגרים לא נבדקו ולא נוספו.', '$n repositories were not checked or added.');
+  String get allRepos => _('הכול', 'All');
+  String get general => _('כללי', 'General');
+  String get archive => _('ארכיון', 'Archive');
+  String get categories => _('קטגוריות', 'Categories');
+  String get category => _('קטגוריה', 'Category');
+  String get newCategory => _('קטגוריה חדשה', 'New category');
+  String get categoryName => _('שם הקטגוריה', 'Category name');
+  String get categoryExists => _('כבר יש קטגוריה בשם הזה', 'There is already a category with this name');
+  String get rename => _('שינוי שם', 'Rename');
+  String get delete => _('מחיקה', 'Delete');
+  String deleteCategoryAsk(String n) => _('למחוק את הקטגוריה "$n"?', 'Delete the category "$n"?');
+  String get deleteCategoryBody => _('המאגרים שבה יעברו לכללי.', 'Its repositories move to General.');
+  String get emptyView => _('אין כאן מאגרים', 'No repositories here');
+  String get emptyCategoryHelp => _('במצב מיון אפשר להעביר לכאן כמה מאגרים בבת אחת.', 'Use sorting mode to move several repositories here at once.');
+  String get archiveHelp => _(
+    'מאגרים בארכיון לא נבדקים, לא יורדים ולא שולחים התראות.',
+    'Archived repositories are not checked or downloaded, and send no notifications.',
+  );
+  String get favorite => _('הוספה למועדפים', 'Add to favorites');
+  String get unfavorite => _('הסרה מהמועדפים', 'Remove from favorites');
+  String get mute => _('השתקת התראות', 'Mute notifications');
+  String get unmute => _('ביטול ההשתקה', 'Unmute notifications');
+  String get favorites => _('מועדפים', 'Favorites');
+  String get unfavoriteShort => _('ביטול מועדף', 'Unfavorite');
+  String get muteShort => _('השתקה', 'Mute');
+  String get unmuteShort => _('ביטול השתקה', 'Unmute');
+  String get restoreShort => _('הוצאה', 'Take out');
+  String get muted => _('מושתק', 'Muted');
+  String get toArchive => _('העברה לארכיון', 'Move to archive');
+  String get fromArchive => _('הוצאה מהארכיון', 'Take out of the archive');
+  String get inArchive => _('המאגר בארכיון, ולכן הוא לא נבדק.', 'This repository is archived, so it is not checked.');
+  String get sortMode => _('מצב מיון', 'Sorting mode');
+  String get sortHint => _('סימון מאגרים להעברה', 'Select repositories to move');
+  String selectedCount(int n) => n == 1 ? _('מאגר אחד מסומן', '1 selected') : _('$n מאגרים מסומנים', '$n selected');
+  String get selectAll => _('סימון הכול', 'Select all');
+  String get selectNone => _('ניקוי הסימון', 'Clear selection');
+  String get moveTo => _('העברה לקטגוריה', 'Move to category');
+  String moved(int n, String to) => n == 1
+      ? _('מאגר אחד הועבר אל "$to"', '1 repository moved to "$to"')
+      : _('$n מאגרים הועברו אל "$to"', '$n repositories moved to "$to"');
+  String movedToArchive(int n) =>
+      n == 1 ? _('מאגר אחד הועבר לארכיון', '1 repository archived') : _('$n מאגרים הועברו לארכיון', '$n repositories archived');
+  String movedOut(int n) =>
+      n == 1 ? _('מאגר אחד הוצא מהארכיון', '1 repository taken out of the archive') : _('$n מאגרים הוצאו מהארכיון', '$n repositories taken out of the archive');
+  String get userReleases => _('שחרורים של משתמש בגיטהאב', 'Releases by a GitHub user');
+  String get userSearch => _('שם של משתמש או ארגון', 'Name of a user or organization');
+  String get noUsers => _('לא נמצאו משתמשים', 'No users found');
+  String get noUserReleases => _('לא נמצאו שחרורים במאגרים שנבדקו', 'No releases in the repositories checked');
+  String checkedOf(int i, int n) => _('נבדקו $i מתוך $n מאגרים', 'Checked $i of $n repositories');
+  String get checkMore => _('בדיקת מאגרים נוספים', 'Check more repositories');
+  String get onList => _('ברשימה', 'On your list');
   String get noResults => _('לא נמצאו מאגרים', 'No repositories found');
   String get openFailed => _('לא הצלחתי לפתוח את הקובץ', 'Could not open the file');
 

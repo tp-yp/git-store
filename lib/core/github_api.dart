@@ -39,6 +39,12 @@ class RepoInfo {
   String get id => '$owner/$name'.toLowerCase();
 }
 
+class GitHubUser {
+  const GitHubUser(this.login, this.avatarUrl);
+  final String login;
+  final String avatarUrl;
+}
+
 class GitHubApi {
   GitHubApi(this._client, {this.token = '', this.baseUrl = defaultBaseUrl});
 
@@ -114,6 +120,40 @@ class GitHubApi {
       if (list.length < 100) break;
     }
     return all;
+  }
+
+  /// Users and organizations.
+  Future<List<GitHubUser>> searchUsers(String text) async {
+    final j = await _get('/search/users?per_page=20&q=${Uri.encodeQueryComponent(text)}') as Map;
+    return [
+      for (final u in j['items'] as List)
+        GitHubUser((u as Map)['login'] as String, (u['avatar_url'] as String?) ?? ''),
+    ];
+  }
+
+  /// Public repositories of [user], the ones with recent work first and copies
+  /// of other people's repositories last.
+  Future<List<RepoInfo>> reposOf(String user, {int most = 1000}) async {
+    final own = <dynamic>[], forks = <dynamic>[];
+    for (var page = 1; own.length + forks.length < most; page++) {
+      final list =
+          await _get('/users/${Uri.encodeComponent(user)}/repos?sort=pushed&per_page=100&page=$page') as List;
+      for (final r in list) {
+        ((r as Map)['fork'] == true ? forks : own).add(r);
+      }
+      if (list.length < 100) break;
+    }
+    return _repos([...own, ...forks]);
+  }
+
+  /// The newest full release, or else the newest pre-release, in one request.
+  /// Null when there is none.
+  Future<Release?> newestRelease(String owner, String name) async {
+    final list = [
+      for (final j in await _get('/repos/$owner/$name/releases?per_page=10') as List)
+        if ((j as Map)['draft'] != true) Release.fromApi(j.cast<String, dynamic>()),
+    ];
+    return list.where((r) => !r.prerelease).firstOrNull ?? list.firstOrNull;
   }
 
   static List<RepoInfo> _repos(List list) => [

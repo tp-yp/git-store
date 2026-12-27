@@ -53,10 +53,13 @@ class Store {
 }
 
 class StoreData {
-  StoreData(this.settings, this.repos);
+  StoreData(this.settings, this.repos, [List<String>? categories]) : categories = categories ?? [];
 
   final AppSettings settings;
   final List<TrackedRepo> repos;
+
+  /// The user's categories, in the order they are shown, empty ones included.
+  final List<String> categories;
 
   TrackedRepo? find(String id) {
     for (final r in repos) {
@@ -68,10 +71,12 @@ class StoreData {
   factory StoreData.fromJson(Map<String, dynamic> j) => StoreData(
     AppSettings.fromJson((j['settings'] as Map).cast<String, dynamic>()),
     [for (final r in j['repos'] as List) TrackedRepo.fromJson((r as Map).cast<String, dynamic>())],
+    [...(j['categories'] as List? ?? const []).cast<String>()],
   );
 
   Map<String, dynamic> toJson() => {
     'settings': settings.toJson(),
     'repos': [for (final r in repos) r.toJson()],
+    'categories': categories,
   };
 }
