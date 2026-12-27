@@ -191,7 +191,8 @@ Future<void> showAddReport(BuildContext context, S s, AddReport report) => showD
     content: SingleChildScrollView(
       child: Text(
         [
-          s.checkFiles,
+          if (report.added > 0) s.checkFiles,
+          if (report.added == 0 && report.error == null && report.withoutReleases.isEmpty) s.allOnList,
           if (report.withoutReleases.isNotEmpty) s.withoutReleases(report.withoutReleases),
           if (report.error != null) s.error(report.error!.kind.name, retryAt: report.error!.retryAt),
           if (report.left > 0) s.leftOut(report.left),

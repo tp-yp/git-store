@@ -210,6 +210,7 @@ class S {
     1 => _('נוסף מאגר אחד', '1 repository added'),
     _ => _('נוספו $n מאגרים', '$n repositories added'),
   };
+  String get allOnList => _('כל המאגרים כבר ברשימה.', 'All the repositories are already on your list.');
   String get checkFiles => _(
     'לכל מאגר נבחר הקובץ שנראה מתאים למכשיר הזה. כדאי לעבור על הבחירות לפני ההורדה.',
     'Each repository got the file that seems to fit this device. Look over the choices before downloading.',
